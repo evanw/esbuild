@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"reflect"
 	"sync"
 
 	"github.com/evanw/esbuild/internal/css_ast"
@@ -158,7 +159,10 @@ func (c *JSCache) Parse(log logger.Log, source logger.Source, options js_parser.
 	}()
 
 	// Cache hit
-	if entry != nil && entry.source == source && entry.options.Equal(&options) {
+	// Options.Equal assumes define maps have the same length and doesn't compare
+	// their contents. Check the full value first to avoid both stale ASTs and a
+	// panic when the number of defines changes.
+	if entry != nil && entry.source == source && reflect.DeepEqual(entry.options, options) && entry.options.Equal(&options) {
 		for _, msg := range entry.msgs {
 			log.AddMsg(msg)
 		}
