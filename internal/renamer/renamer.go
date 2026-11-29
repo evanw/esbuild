@@ -275,7 +275,7 @@ func (r *MinifyRenamer) AssignNamesByFrequency(minifier *ast.NameMinifier) {
 
 			// Make sure we never generate a reserved name. We only have to worry
 			// about collisions with reserved identifiers for normal symbols, and we
-			// only have to worry about collisions with keywords for labels. We do
+			// only have to worry about collisions with reserved words for labels. We do
 			// not have to worry about either for private names because they start
 			// with a "#" character.
 			switch ast.SlotNamespace(ns) {
@@ -294,7 +294,7 @@ func (r *MinifyRenamer) AssignNamesByFrequency(minifier *ast.NameMinifier) {
 				}
 
 			case ast.SlotLabel:
-				for js_lexer.Keywords[name] != 0 {
+				for js_lexer.Keywords[name] != 0 || js_lexer.StrictModeReservedWords[name] {
 					name = minifier.NumberToMinifiedName(nextName)
 					nextName++
 				}
