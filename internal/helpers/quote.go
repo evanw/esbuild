@@ -13,7 +13,7 @@ func canPrintWithoutEscape(c rune, asciiOnly bool) bool {
 	if c <= lastASCII {
 		return c >= firstASCII && c != '\\' && c != '"'
 	} else {
-		return !asciiOnly && c != '\uFEFF' && (c < firstHighSurrogate || c > lastLowSurrogate)
+		return !asciiOnly && c != utf8.RuneError && c != '\uFEFF' && (c < firstHighSurrogate || c > lastLowSurrogate)
 	}
 }
 
