@@ -161,6 +161,9 @@ func DecodeVLQUTF16(encoded []uint16) (int32, int, bool) {
 		if current >= n {
 			return 0, 0, false
 		}
+		if encoded[current] > 0x7F {
+			return 0, 0, false
+		}
 		index := int32(bytes.IndexByte(base64, byte(encoded[current])))
 		if index < 0 {
 			return 0, 0, false
