@@ -112,6 +112,7 @@ func TestURLParsing(t *testing.T) {
 		return text
 	}
 	test.AssertEqual(t, contentsOfURLToken(TURL, "url(foo)"), "foo")
+	test.AssertEqual(t, contentsOfURLToken(TURL, `u\72l(foo)`), "foo")
 	test.AssertEqual(t, contentsOfURLToken(TURL, "url(  foo\t\t)"), "foo")
 	test.AssertEqual(t, contentsOfURLToken(TURL, "url(f\\oo)"), "foo")
 	test.AssertEqual(t, contentsOfURLToken(TURL, "url(f\\\"o)"), "f\"o")

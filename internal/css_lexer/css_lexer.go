@@ -149,7 +149,7 @@ func (token Token) DecodedText(contents string) string {
 		return decodeEscapesInToken(raw[1 : len(raw)-1])
 
 	case TURL:
-		start := 4
+		start := strings.IndexByte(raw, '(') + 1
 		end := len(raw)
 
 		// Note: URL tokens with syntax errors may not have a trailing ")"
