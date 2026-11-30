@@ -469,8 +469,11 @@ func (p *printer) printMediaQuery(query css_ast.MediaQuery, flags mqFlags) {
 		}
 
 	case *css_ast.MQBinary:
+		termFlags := mqNeedsParens
 		if (flags & mqNeedsParens) != 0 {
 			p.print("(")
+		} else {
+			termFlags |= flags & mqAfterIdentifier
 		}
 		for i, inner := range q.Terms {
 			if i > 0 {
@@ -484,7 +487,8 @@ func (p *printer) printMediaQuery(query css_ast.MediaQuery, flags mqFlags) {
 					p.print("or ")
 				}
 			}
-			p.printMediaQuery(inner, mqNeedsParens)
+			p.printMediaQuery(inner, termFlags)
+			termFlags = mqNeedsParens
 		}
 		if (flags & mqNeedsParens) != 0 {
 			p.print(")")

@@ -1378,6 +1378,43 @@ func TestCSSAtImportConditionsBundleExternalConditionWithURL(t *testing.T) {
 	})
 }
 
+func TestCSSAtImportConditionsEmptyLayer(t *testing.T) {
+	css_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/entry.css": `
+				@import "anonymous.css" layer;
+				@import "named.css" layer(theme.base);
+				@import "empty.css" layer();
+				@import "fallback.css" LaYeR( /* empty */ ), screen;
+			`,
+			"/anonymous.css": `.anonymous { color: green; }`,
+			"/named.css":     `.named { color: blue; }`,
+			"/empty.css":     `.empty { color: red; }`,
+			"/fallback.css":  `.fallback { color: purple; }`,
+		},
+		entryPaths: []string{"/entry.css"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			AbsOutputFile: "/out.css",
+		},
+	})
+}
+
+func TestCSSAtImportConditionsEmptyLayerMinify(t *testing.T) {
+	css_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/entry.css":  `@import "nested.css" layer() or (min-width: 600px);`,
+			"/nested.css": `.nested { color: red; }`,
+		},
+		entryPaths: []string{"/entry.css"},
+		options: config.Options{
+			Mode:             config.ModeBundle,
+			AbsOutputFile:    "/out.css",
+			MinifyWhitespace: true,
+		},
+	})
+}
+
 func TestCSSAtImportConditionsBundle(t *testing.T) {
 	css_suite.expectBundled(t, bundled{
 		files: map[string]string{
