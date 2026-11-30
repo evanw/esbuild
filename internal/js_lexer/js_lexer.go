@@ -15,6 +15,7 @@ package js_lexer
 
 import (
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -1874,6 +1875,13 @@ func (lexer *Lexer) parseNumericLiteralOrDot() {
 				// Legacy octal literals may turn out to be a base 10 literal after all
 				value, _ := strconv.ParseFloat(text.String, 64)
 				lexer.Number = value
+			}
+		} else if lexer.Number >= 1<<53 {
+			// Accumulating large integer literals directly into a float64 can
+			// round intermediate digits and produce a different final result.
+			text := strings.ReplaceAll(lexer.Raw(), "_", "")
+			if integer, ok := new(big.Int).SetString(text, 0); ok {
+				lexer.Number, _ = new(big.Float).SetInt(integer).Float64()
 			}
 		}
 	} else {
