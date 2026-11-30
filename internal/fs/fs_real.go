@@ -304,6 +304,18 @@ func (fs *realFS) ModKey(path string) (ModKey, error) {
 	return key, err
 }
 
+func (fs *realFS) trackFileForWatch(path string) {
+	if fs.watchData == nil {
+		return
+	}
+
+	if _, err := fs.ModKey(path); err == modKeyUnusable {
+		// If the modification key can't be used, compare the contents instead.
+		// This is needed for files that were modified too recently.
+		fs.ReadFile(path)
+	}
+}
+
 func (fs *realFS) IsAbs(p string) bool {
 	return fs.fp.isAbs(p)
 }
