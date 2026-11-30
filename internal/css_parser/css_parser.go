@@ -1250,16 +1250,20 @@ abortRuleParser:
 				var conditions css_ast.ImportConditions
 				importConditionsStart := p.index
 
-				// Parse the optional "layer()"
+				// Parse the optional layer qualifier.
 				p.eat(css_lexer.TWhitespace)
 				if (p.peek(css_lexer.TIdent) || p.peek(css_lexer.TFunction)) && strings.EqualFold(p.decoded(), "layer") {
+					layerStart := p.index
 					p.parseComponentValue()
-					conditions.Layers = p.convertTokens(p.tokens[importConditionsStart:p.index])
-					importConditionsStart = p.index
-
-					// Remove leading and trailing whitespace
-					if len(conditions.Layers) > 0 {
-						conditions.Layers[0].Whitespace &= ^(css_ast.WhitespaceBefore | css_ast.WhitespaceAfter)
+					layers := p.convertTokens(p.tokens[layerStart:p.index])
+					layer := &layers[0]
+					if layer.Children != nil && len(*layer.Children) == 0 {
+						// Parse the empty "layer()" as a media query below.
+						p.index = layerStart
+					} else {
+						layer.Whitespace &= ^(css_ast.WhitespaceBefore | css_ast.WhitespaceAfter)
+						conditions.Layers = layers
+						importConditionsStart = p.index
 					}
 				}
 

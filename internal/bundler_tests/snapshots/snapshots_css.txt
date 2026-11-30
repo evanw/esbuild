@@ -710,6 +710,44 @@ TestCSSAtImportConditionsChainExternal
 /* entry.css */
 
 ================================================================================
+TestCSSAtImportConditionsEmptyLayer
+---------- /out.css ----------
+/* anonymous.css */
+@layer {
+  .anonymous {
+    color: green;
+  }
+}
+
+/* named.css */
+@layer theme.base {
+  .named {
+    color: blue;
+  }
+}
+
+/* empty.css */
+@media layer() {
+  .empty {
+    color: red;
+  }
+}
+
+/* fallback.css */
+@media LaYeR(), screen {
+  .fallback {
+    color: purple;
+  }
+}
+
+/* entry.css */
+
+================================================================================
+TestCSSAtImportConditionsEmptyLayerMinify
+---------- /out.css ----------
+@media layer()or (min-width:600px){.nested{color:red}}
+
+================================================================================
 TestCSSAtImportConditionsFromExternalRepo
 ---------- /out/001/default/style.css ----------
 /* 001/default/a.css */
