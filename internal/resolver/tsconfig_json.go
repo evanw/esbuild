@@ -316,6 +316,7 @@ func ParseTSConfigJSON(
 						if !isValidTSConfigPathPattern(key, log, &source, &tracker, prop.Key.Loc) {
 							continue
 						}
+						result.Paths.Map[key] = nil
 
 						// The "paths" field is an object which maps a pattern to an
 						// array of remapping patterns to try, in priority order. See
