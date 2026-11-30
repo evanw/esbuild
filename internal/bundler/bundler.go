@@ -453,9 +453,10 @@ func parseFile(args parseArgs) {
 
 			if len(records) > 0 {
 				type cacheEntry struct {
-					resolveResult *resolver.ResolveResult
-					debug         resolver.DebugMeta
-					didLogError   bool
+					resolveResult               *resolver.ResolveResult
+					debug                       resolver.DebugMeta
+					didLogError                 bool
+					didLogRequireResolveWarning bool
 				}
 
 				type cacheKey struct {
@@ -551,9 +552,7 @@ func parseFile(args parseArgs) {
 						attrs: attrs,
 					}
 					entry, ok := resolverCache[cacheKey]
-					if ok {
-						result.resolveResults[importRecordIndex] = entry.resolveResult
-					} else {
+					if !ok {
 						// Run the resolver and log an error if the path couldn't be resolved
 						resolveResult, didLogError, debug := RunOnResolvePlugins(
 							args.options.Plugins,
@@ -583,19 +582,21 @@ func parseFile(args parseArgs) {
 							didLogError:   didLogError,
 						}
 						resolverCache[cacheKey] = entry
+					}
 
-						// All "require.resolve()" imports should be external because we don't
-						// want to waste effort traversing into them
-						if record.Kind == ast.ImportRequireResolve {
-							if resolveResult != nil && resolveResult.PathPair.IsExternal {
-								// Allow path substitution as long as the result is external
-								result.resolveResults[importRecordIndex] = resolveResult
-							} else if !record.Flags.Has(ast.HandlesImportErrors) {
-								args.log.AddID(logger.MsgID_Bundler_RequireResolveNotExternal, logger.Warning, &tracker, record.Range,
-									fmt.Sprintf("%q should be marked as external for use with \"require.resolve\"", record.Path.Text))
-							}
-							continue
+					// All "require.resolve()" imports should be external because we don't
+					// want to waste effort traversing into them, even on a cache hit.
+					if record.Kind == ast.ImportRequireResolve {
+						if entry.resolveResult != nil && entry.resolveResult.PathPair.IsExternal {
+							// Allow path substitution as long as the result is external
+							result.resolveResults[importRecordIndex] = entry.resolveResult
+						} else if !entry.didLogRequireResolveWarning && !record.Flags.Has(ast.HandlesImportErrors) {
+							args.log.AddID(logger.MsgID_Bundler_RequireResolveNotExternal, logger.Warning, &tracker, record.Range,
+								fmt.Sprintf("%q should be marked as external for use with \"require.resolve\"", record.Path.Text))
+							entry.didLogRequireResolveWarning = true
+							resolverCache[cacheKey] = entry
 						}
+						continue
 					}
 
 					// Check whether we should log an error every time the result is nil,
