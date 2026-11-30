@@ -882,16 +882,25 @@ const (
 
 func (mf MetafileFormat) MaybeRemoveWhitespace(fmt string) string {
 	if mf == MinifiedMetafile {
-		resultLen := 0
-		for i := 0; i < len(fmt); i++ {
-			if c := fmt[i]; c != ' ' && c != '\n' {
-				resultLen++
-			}
-		}
 		var result strings.Builder
-		result.Grow(resultLen)
+		result.Grow(len(fmt))
+		inString := false
+		escaped := false
 		for i := 0; i < len(fmt); i++ {
-			if c := fmt[i]; c != ' ' && c != '\n' {
+			c := fmt[i]
+			if inString {
+				result.WriteByte(c)
+				if escaped {
+					escaped = false
+				} else if c == '\\' {
+					escaped = true
+				} else if c == '"' {
+					inString = false
+				}
+			} else if c == '"' {
+				result.WriteByte(c)
+				inString = true
+			} else if c != ' ' && c != '\n' {
 				result.WriteByte(c)
 			}
 		}
