@@ -9599,6 +9599,46 @@ tests.push(
     )
   }),
 
+  // Retargeting a symlink must be detected even when the old target is unchanged
+  ...(process.platform !== 'win32' ? [
+    testWatch({ args: ['--bundle'] }, async ({ infile, outfile }) => {
+      const thisTestDir = dirname(infile)
+      const srcDir = path.join(thisTestDir, 'src')
+      const storeDir = path.join(thisTestDir, 'store')
+      const link = path.join(srcDir, 'link.js')
+      await fs.mkdir(srcDir, { recursive: true })
+      await fs.mkdir(storeDir, { recursive: true })
+      await fs.writeFile(path.join(storeDir, 'a.js'), `export default 'a'`)
+      await fs.writeFile(path.join(storeDir, 'b.js'), `export default 'b'`)
+      await fs.writeFile(infile, `import value from './src/link.js'; console.log(value)`)
+      await fs.symlink('../store/a.js', link)
+
+      await waitForCondition(
+        'initial build',
+        20,
+        () => {},
+        async () => {
+          const output = await fs.readFile(outfile, 'utf8')
+          assert.ok(output.includes('"a"'), `expected the initial bundle to contain "a": ${output}`)
+        },
+      )
+
+      await waitForCondition(
+        'symlink retarget',
+        20,
+        async () => {
+          const tmp = path.join(srcDir, 'link.tmp')
+          await fs.symlink('../store/b.js', tmp)
+          await fs.rename(tmp, link)
+        },
+        async () => {
+          const output = await fs.readFile(outfile, 'utf8')
+          assert.ok(output.includes('"b"') && !output.includes('"a"'), `expected the bundle to contain "b" only: ${output}`)
+        },
+      )
+    }),
+  ] : []),
+
   // This tests that watch mode writes to stdout correctly
   testWatchStdout([
     {

@@ -47,12 +47,14 @@ const (
 	stateFileNeedModKey                   // Need to transition to "stateFileHasModKey" or "stateFileUnusableModKey" before "WatchData()" returns
 	stateFileMissing                      // Compare file presence
 	stateFileUnusableModKey               // Compare "fileContents"
+	stateSymlink                          // Compare the target of a symbolic link
 )
 
 type privateWatchData struct {
 	accessedEntries *accessedEntries
 	fileContents    string
 	modKey          ModKey
+	symlinkTarget   string
 	state           watchState
 }
 
@@ -420,6 +422,19 @@ func (fs *realFS) kind(dir string, base string) (symlink string, kind EntryKind)
 
 	// Follow symlinks now so the cache contains the translation
 	if (mode & os.ModeSymlink) != 0 {
+		// Watch the symlink itself, not just the file it points to. Otherwise
+		// retargeting a symlink to another file would not be noticed in watch
+		// mode when the old target is unchanged.
+		if fs.watchData != nil {
+			target, _ := os.Readlink(entryPath)
+			fs.watchMutex.Lock()
+			fs.watchData[entryPath] = privateWatchData{
+				state:         stateSymlink,
+				symlinkTarget: target,
+			}
+			fs.watchMutex.Unlock()
+		}
+
 		link, err := fs.fp.evalSymlinks(entryPath)
 		if err != nil {
 			return // Skip over this entry
@@ -530,6 +545,15 @@ func (fs *realFS) WatchData() WatchData {
 		case stateFileUnusableModKey:
 			paths[path] = func() string {
 				if buffer, err := ioutil.ReadFile(path); err != nil || string(buffer) != data.fileContents {
+					return path
+				}
+				return ""
+			}
+
+		case stateSymlink:
+			paths[path] = func() string {
+				target, err := os.Readlink(path)
+				if err != nil || target != data.symlinkTarget {
 					return path
 				}
 				return ""
