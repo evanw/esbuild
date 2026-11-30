@@ -88,6 +88,9 @@ func (fs *zipFS) checkForZip(path string, kind EntryKind) (*zipFile, string) {
 		fs.zipFiles[zipPath] = archive
 		fs.zipFilesMutex.Unlock()
 		defer archive.wait.Done()
+		if realFS, ok := fs.inner.(*realFS); ok {
+			realFS.trackFileForWatch(zipPath)
+		}
 
 		// Try reading the zip archive if it's not in the cache
 		tryToReadZipArchive(zipPath, archive)
