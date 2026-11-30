@@ -202,7 +202,15 @@ func formatLineSpan(lineText string, line int, column int, length int, widthLimi
 		if sliceStart > len(lineText)-width {
 			sliceStart = len(lineText) - width
 		}
+		// Line and terminal widths are measured in bytes here. Keep the clipped
+		// boundaries on UTF-8 rune boundaries before slicing the source text.
+		for sliceStart > 0 && sliceStart < len(lineText) && !utf8.RuneStart(lineText[sliceStart]) {
+			sliceStart--
+		}
 		sliceEnd := sliceStart + width
+		for sliceEnd < len(lineText) && !utf8.RuneStart(lineText[sliceEnd]) {
+			sliceEnd++
+		}
 
 		// Slice the line
 		slicedLine := lineText[sliceStart:sliceEnd]
@@ -217,15 +225,33 @@ func formatLineSpan(lineText string, line int, column int, length int, widthLimi
 
 		// Truncate the ends with "..."
 		if len(slicedLine) > 3 && sliceStart > 0 {
-			slicedLine = "..." + slicedLine[3:]
-			if markerStart < 3 {
+			prefixEnd := 3
+			for prefixEnd < len(slicedLine) && !utf8.RuneStart(slicedLine[prefixEnd]) {
+				prefixEnd++
+			}
+			slicedLine = "..." + slicedLine[prefixEnd:]
+			if markerStart < prefixEnd {
 				markerStart = 3
+			} else {
+				markerStart -= prefixEnd - 3
+			}
+			if markerEnd < prefixEnd {
+				markerEnd = 3
+			} else {
+				markerEnd -= prefixEnd - 3
 			}
 		}
 		if len(slicedLine) > 3 && sliceEnd < len(lineText) {
-			slicedLine = slicedLine[:len(slicedLine)-3] + "..."
-			if markerEnd > len(slicedLine)-3 {
-				markerEnd = len(slicedLine) - 3
+			suffixStart := len(slicedLine) - 3
+			for suffixStart > 0 && !utf8.RuneStart(slicedLine[suffixStart]) {
+				suffixStart--
+			}
+			slicedLine = slicedLine[:suffixStart] + "..."
+			if markerStart > suffixStart {
+				markerStart = suffixStart
+			}
+			if markerEnd > suffixStart {
+				markerEnd = suffixStart
 			}
 			if markerEnd < markerStart {
 				markerEnd = markerStart
