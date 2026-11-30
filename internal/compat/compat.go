@@ -96,8 +96,8 @@ func CompareSemver(a Semver, b Semver) int {
 		}
 
 		// Check for numbers
-		a_num, a_isnum := preReleasePartToNumber(a_head)
-		b_num, b_isnum := preReleasePartToNumber(b_head)
+		a_isnum := preReleasePartIsNumber(a_head)
+		b_isnum := preReleasePartIsNumber(b_head)
 		if !a_isnum && !b_isnum {
 			// Lexicographic comparison for non-numbers
 			if a_head < b_head {
@@ -107,11 +107,8 @@ func CompareSemver(a Semver, b Semver) int {
 			}
 		} else if a_isnum && b_isnum {
 			// Numeric comparison for numbers
-			if a_num != b_num {
-				return a_num - b_num
-			} else {
-				// Compare lengths for different text but equal numbers (e.g. "0" vs. "00")
-				return len(a_head) - len(b_head)
+			if diff := comparePreReleaseNumbers(a_head, b_head); diff != 0 {
+				return diff
 			}
 		} else {
 			// One is a number and the other isn't
@@ -133,14 +130,36 @@ func splitOffNextPreReleasePart(text string) (head string, tail string) {
 	return text, ""
 }
 
-func preReleasePartToNumber(text string) (int, bool) {
+func preReleasePartIsNumber(text string) bool {
+	if len(text) == 0 {
+		return false
+	}
 	for _, c := range text {
 		if c < '0' || c > '9' {
-			return 0, false
+			return false
 		}
 	}
-	n, err := strconv.Atoi(text)
-	return n, err == nil
+	return true
+}
+
+func comparePreReleaseNumbers(a string, b string) int {
+	aLength := len(a)
+	bLength := len(b)
+	a = strings.TrimLeft(a, "0")
+	b = strings.TrimLeft(b, "0")
+
+	if len(a) != len(b) {
+		return len(a) - len(b)
+	} else if a != b {
+		if a < b {
+			return -1
+		} else {
+			return 1
+		}
+	}
+
+	// Compare lengths for different text but equal numbers (e.g. "0" vs. "00")
+	return aLength - bLength
 }
 
 // The start is inclusive and the end is exclusive
