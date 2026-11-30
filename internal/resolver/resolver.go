@@ -1760,6 +1760,9 @@ func (r resolverQuery) loadAsFile(path string, extensionOrder []string) (string,
 			if r.debugLogs != nil {
 				r.debugLogs.addNote(fmt.Sprintf("Found file %q", baseWithSuffix))
 			}
+			if diffCase != nil {
+				baseWithSuffix = diffCase.Actual
+			}
 			return r.fs.Join(dirPath, baseWithSuffix), true, diffCase
 		}
 		return "", false, nil
@@ -1852,6 +1855,9 @@ func (r resolverQuery) loadAsIndex(dirInfo *dirInfo, extensionOrder []string) (P
 		if entry, diffCase := dirInfo.entries.Get(base); entry != nil && entry.Kind(r.fs) == fs.FileEntry {
 			if r.debugLogs != nil {
 				r.debugLogs.addNote(fmt.Sprintf("Found file %q", r.fs.Join(dirInfo.absPath, base)))
+			}
+			if diffCase != nil {
+				base = diffCase.Actual
 			}
 			return PathPair{Primary: logger.Path{Text: r.fs.Join(dirInfo.absPath, base), Namespace: "file"}}, true, diffCase
 		}
