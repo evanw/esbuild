@@ -300,6 +300,13 @@ func TestVerbatimWhitespace(t *testing.T) {
 	expectPrintedMinify(t, "@supports ( . --x : y , z ) { a { color: red; } }", "@supports (. --x : y,z){a{color:red}}")
 }
 
+func TestAtLayerEscapedName(t *testing.T) {
+	expectPrinted(t, "@layer foo\\,bar;", "@layer foo\\,bar;\n")
+	expectPrinted(t, "@layer foo\\.bar;", "@layer foo\\.bar;\n")
+	expectPrintedMinify(t, "@layer foo\\,bar;", "@layer foo\\,bar;")
+	expectPrintedMinify(t, "@layer foo\\.bar;", "@layer foo\\.bar;")
+}
+
 func TestAtRule(t *testing.T) {
 	expectPrintedMinify(t, "@unknown;", "@unknown;")
 	expectPrintedMinify(t, "@unknown x;", "@unknown x;")

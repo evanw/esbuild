@@ -344,7 +344,12 @@ func (p *printer) printRule(rule css_ast.Rule, indent int32, omitTrailingSemicol
 			} else {
 				p.print(",")
 			}
-			p.print(strings.Join(parts, "."))
+			for j, part := range parts {
+				if j > 0 {
+					p.print(".")
+				}
+				p.printIdent(part, identNormal, canDiscardWhitespaceAfter)
+			}
 		}
 		if r.Rules == nil {
 			p.print(";")
