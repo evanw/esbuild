@@ -910,6 +910,14 @@ func (r resolverQuery) esmHandlePostConditions(
 		}
 		return resolved, pjStatusInvalidModuleSpecifier, debug
 	}
+	// Check for invalid segments after decoding because percent-encoded dot
+	// segments are normalized by URL resolution.
+	if invalidSegment := findInvalidSegment(resolvedPath); invalidSegment != "" {
+		if r.debugLogs != nil {
+			r.debugLogs.addNote(fmt.Sprintf("The path %q contains invalid segment %q", resolved, invalidSegment))
+		}
+		return resolved, pjStatusInvalidModuleSpecifier, debug
+	}
 
 	// If the file at resolved is a directory, then throw an Unsupported Directory
 	// Import error.
