@@ -281,6 +281,7 @@ func (r resolverQuery) resolveToUnqualified(specifier string, parentURL string, 
 	// Return path.resolve(manifest.dirPath, dependencyPkg.packageLocation, modulePath)
 	absDirPath := manifest.absDirPath
 	isWindows := !strings.HasPrefix(absDirPath, "/")
+	isUNC := strings.HasPrefix(absDirPath, `\\`)
 	if isWindows {
 		// Yarn converts Windows-style paths with volume labels into Unix-style
 		// paths with a "/" prefix for the purpose of joining them together here.
@@ -296,7 +297,10 @@ func (r resolverQuery) resolveToUnqualified(specifier string, parentURL string, 
 	pkgDirPath := path.Join(absDirPath, dependencyPkg.packageLocation)
 	if isWindows && strings.HasPrefix(pkgDirPath, "/") {
 		// Convert the Unix-style path back into a Windows-style path afterwards
-		pkgDirPath = strings.ReplaceAll(pkgDirPath[1:], "\\", "//")
+		pkgDirPath = strings.ReplaceAll(pkgDirPath[1:], "/", `\`)
+		if isUNC {
+			pkgDirPath = `\\` + pkgDirPath
+		}
 	}
 	if r.debugLogs != nil {
 		r.debugLogs.addNote(fmt.Sprintf("  Resolved %q via Yarn PnP to %q with subpath %q", specifier, pkgDirPath, modulePath))
