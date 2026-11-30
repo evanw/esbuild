@@ -315,7 +315,7 @@ func CloneLinkerGraph(
 
 // Prevent packages that depend on us from adding or removing entry points
 func (g *LinkerGraph) EntryPoints() []EntryPoint {
-	return g.entryPoints
+	return append([]EntryPoint{}, g.entryPoints...)
 }
 
 func (g *LinkerGraph) AddPartToFile(sourceIndex uint32, part js_ast.Part) uint32 {
