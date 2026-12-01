@@ -427,12 +427,12 @@ platform-android-x64: platform-wasm
 
 platform-android-arm: platform-wasm
 	@echo
-	@echo "# Build: npm/@esbuild/android-x64"
+	@echo "# Build: npm/@esbuild/android-arm"
 	node scripts/esbuild.js npm/@esbuild/android-arm/package.json --version
 
 platform-openharmony-arm64: platform-wasm
 	@echo
-	@echo "# Build: npm/@esbuild/android-x64"
+	@echo "# Build: npm/@esbuild/openharmony-arm64"
 	node scripts/esbuild.js npm/@esbuild/openharmony-arm64/package.json --version
 
 platform-wasm: esbuild go-compiler
