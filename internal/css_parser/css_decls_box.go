@@ -93,6 +93,11 @@ func (box *boxTracker) updateSide(rules []css_ast.Rule, side int, new boxSide) {
 	box.sides[side] = new
 }
 
+func (box *boxTracker) canMergeToken(t css_ast.Token) bool {
+	// A negative padding value invalidates the whole declaration
+	return box.key != css_ast.DPadding || !t.Kind.IsNumeric() || !strings.HasPrefix(t.Text, "-")
+}
+
 func (box *boxTracker) mangleSides(rules []css_ast.Rule, decl *css_ast.RDeclaration, minifyWhitespace bool) {
 	// Reset if we see a change in the "!important" flag
 	if box.important != decl.Important {
@@ -105,6 +110,13 @@ func (box *boxTracker) mangleSides(rules []css_ast.Rule, decl *css_ast.RDeclarat
 		allowedIdent = "auto"
 	}
 	if quad, ok := expandTokenQuad(decl.Value, allowedIdent); ok {
+		for _, t := range quad {
+			if !box.canMergeToken(t) {
+				box.sides = [4]boxSide{}
+				return
+			}
+		}
+
 		// Use a single tracker for the whole rule
 		unitSafety := unitSafetyTracker{}
 		for _, t := range quad {
@@ -137,6 +149,11 @@ func (box *boxTracker) mangleSide(rules []css_ast.Rule, decl *css_ast.RDeclarati
 
 	if tokens := decl.Value; len(tokens) == 1 {
 		if t := tokens[0]; t.Kind.IsNumeric() || (t.Kind == css_lexer.TIdent && box.allowAuto && strings.EqualFold(t.Text, "auto")) {
+			if !box.canMergeToken(t) {
+				box.sides = [4]boxSide{}
+				return
+			}
+
 			unitSafety := unitSafetyTracker{}
 			if !box.allowAuto || t.Kind.IsNumeric() {
 				unitSafety.includeUnitOf(t)
