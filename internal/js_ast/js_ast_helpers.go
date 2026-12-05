@@ -638,6 +638,13 @@ func (ctx HelperContext) SimplifyUnusedExpr(expr Expr, unsupportedFeatures compa
 				for _, property := range e.Properties {
 					// Spread properties must always be evaluated
 					if property.Kind != PropertySpread {
+						// Method definitions must keep their function value. Unlike
+						// fields, this value is not evaluated when the object is created.
+						if property.Kind != PropertyField {
+							properties = append(properties, property)
+							continue
+						}
+
 						value := ctx.SimplifyUnusedExpr(property.ValueOrNil, unsupportedFeatures)
 						if value.Data != nil {
 							// Keep the value
