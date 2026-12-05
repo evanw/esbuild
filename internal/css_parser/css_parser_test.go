@@ -3097,6 +3097,15 @@ func TestNthChild(t *testing.T) {
 	}
 }
 
+func TestNthUnsignedOffset(t *testing.T) {
+	for _, nth := range []string{"nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type"} {
+		warning := "<stdin>: WARNING: Unexpected \"3\"\n"
+		expectPrinted(t, ":"+nth+"(n 3) { color: red }", ":"+nth+"(n 3) {\n  color: red;\n}\n", warning)
+		expectPrinted(t, ":"+nth+"(2n 3) { color: red }", ":"+nth+"(2n 3) {\n  color: red;\n}\n", warning)
+		expectPrintedMangleMinify(t, ":"+nth+"(n 3) { color: red }", ":"+nth+"(n 3){color:red}", warning)
+	}
+}
+
 func TestComposes(t *testing.T) {
 	expectPrinted(t, ".foo { composes: bar; color: red }", ".foo {\n  composes: bar;\n  color: red;\n}\n", "")
 	expectPrinted(t, ".foo .bar { composes: bar; color: red }", ".foo .bar {\n  composes: bar;\n  color: red;\n}\n", "")

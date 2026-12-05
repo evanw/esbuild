@@ -1008,6 +1008,9 @@ func (p *parser) parseNthIndex() (css_ast.NthIndex, bool) {
 				text1 = text1[1:]
 			} else if strings.HasPrefix(text1, "+") {
 				text1 = text1[1:]
+			} else {
+				p.unexpected()
+				return css_ast.NthIndex{}, false
 			}
 		}
 		if b, ok := parseInteger(text1); ok {
