@@ -538,10 +538,6 @@ func tryToParseColorStops(gradient parsedGradient) ([]parsedColorStop, bool) {
 			var prevPos valueWithUnit
 			for j := i - 1; j >= 0; j-- {
 				prev := colorStops[j]
-				if prev.midpoint != nil {
-					prevPos = *prev.midpoint
-					break
-				}
 				if len(prev.positionTerms) == 1 {
 					prevPos = prev.positionTerms[0]
 					break
@@ -570,10 +566,6 @@ func tryToParseColorStops(gradient parsedGradient) ([]parsedColorStop, bool) {
 			for from := i - 1; from >= 0; from-- {
 				fromStop := colorStops[from]
 				info.fromCount++
-				if fromStop.midpoint != nil {
-					info.fromPos = *fromStop.midpoint
-					break
-				}
 				if len(fromStop.positionTerms) == 1 {
 					info.fromPos = fromStop.positionTerms[0]
 					break
@@ -583,10 +575,6 @@ func tryToParseColorStops(gradient parsedGradient) ([]parsedColorStop, bool) {
 			// Scan forward
 			for to := i; to < len(colorStops); to++ {
 				info.toCount++
-				if toStop := colorStops[to]; toStop.midpoint != nil {
-					info.toPos = *toStop.midpoint
-					break
-				}
 				if to+1 < len(colorStops) {
 					if toStop := colorStops[to+1]; len(toStop.positionTerms) == 1 {
 						info.toPos = toStop.positionTerms[0]
