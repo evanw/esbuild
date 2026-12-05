@@ -886,6 +886,13 @@ func TestGradient(t *testing.T) {
 	}
 }
 
+func TestGradientHintDoesNotPositionColorStops(t *testing.T) {
+	expectPrintedLowerUnsupported(t, compat.GradientMidpoints,
+		"a { background: linear-gradient(red, 20%, green, blue) }",
+		"a {\n  background:\n    linear-gradient(\n      #ff0000,\n      #e01000,\n      #ca1b00 6.25%,\n      #a62d00 12.5%,\n      #684c00 25%,\n      #008000 50%,\n      #0000ff);\n}\n",
+		"")
+}
+
 func TestDeclaration(t *testing.T) {
 	expectPrinted(t, ".decl {}", ".decl {\n}\n", "")
 	expectPrinted(t, ".decl { a: b }", ".decl {\n  a: b;\n}\n", "")
