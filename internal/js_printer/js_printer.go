@@ -307,6 +307,7 @@ type printer struct {
 	wasLazyExport        bool
 	prevOp               js_ast.OpCode
 	moduleType           js_ast.ModuleType
+	hasInfinityBinding   bool
 }
 
 func (p *printer) print(text string) {
@@ -504,8 +505,9 @@ func (p *printer) printNumber(value float64, level js_ast.L) {
 			p.print("NaN")
 		}
 	} else if value == positiveInfinity || value == negativeInfinity {
-		// "with (x) Infinity" really means "x.Infinity" so avoid identifiers when "with" is present
-		wrap := ((p.options.MinifySyntax || p.withNesting != 0) && level >= js_ast.LMultiply) ||
+		// This is a numeric value and must not be printed as an identifier if
+		// "Infinity" can be shadowed by a local variable.
+		wrap := ((p.options.MinifySyntax || p.withNesting != 0 || p.hasInfinityBinding) && level >= js_ast.LMultiply) ||
 			(value == negativeInfinity && level >= js_ast.LPrefix)
 		if wrap {
 			p.print("(")
@@ -516,7 +518,7 @@ func (p *printer) printNumber(value float64, level js_ast.L) {
 		} else {
 			p.printSpaceBeforeIdentifier()
 		}
-		if !p.options.MinifySyntax && p.withNesting == 0 {
+		if !p.options.MinifySyntax && p.withNesting == 0 && !p.hasInfinityBinding {
 			p.print("Infinity")
 		} else if p.options.MinifyWhitespace {
 			p.print("1/0")
@@ -4967,14 +4969,28 @@ type PrintResult struct {
 }
 
 func Print(tree js_ast.AST, symbols ast.SymbolMap, r renamer.Renamer, options Options) PrintResult {
+	hasInfinityBinding := false
+	for _, sourceSymbols := range symbols.SymbolsForSource {
+		for _, symbol := range sourceSymbols {
+			if symbol.OriginalName == "Infinity" && symbol.Kind != ast.SymbolUnbound {
+				hasInfinityBinding = true
+				break
+			}
+		}
+		if hasInfinityBinding {
+			break
+		}
+	}
+
 	p := &printer{
-		symbols:       symbols,
-		renamer:       r,
-		importRecords: tree.ImportRecords,
-		options:       options,
-		moduleType:    tree.ModuleTypeData.Type,
-		exprComments:  tree.ExprComments,
-		wasLazyExport: tree.HasLazyExport,
+		symbols:            symbols,
+		renamer:            r,
+		importRecords:      tree.ImportRecords,
+		options:            options,
+		moduleType:         tree.ModuleTypeData.Type,
+		exprComments:       tree.ExprComments,
+		wasLazyExport:      tree.HasLazyExport,
+		hasInfinityBinding: hasInfinityBinding,
 
 		stmtStart:          -1,
 		exportDefaultStart: -1,
