@@ -2449,6 +2449,16 @@ func TestTransform(t *testing.T) {
 	expectPrintedMangle(t, "a { transform: perspective(1px) }", "a {\n  transform: perspective(1px);\n}\n", "")
 }
 
+func TestTransformSubstitution(t *testing.T) {
+	expectPrintedMangle(t, "a { transform: translateX(var(--offsets)) }", "a {\n  transform: translateX(var(--offsets));\n}\n", "")
+	expectPrintedMangle(t, "a { transform: translateX(var(--offsets, 10px, 20px)) }", "a {\n  transform: translateX(var(--offsets, 10px, 20px));\n}\n", "")
+	expectPrintedMangle(t, "a { transform: translate(var(--offsets), 0) }", "a {\n  transform: translate(var(--offsets), 0);\n}\n", "")
+	expectPrintedMangle(t, "a { transform: scale(var(--factors), var(--factors)) }", "a {\n  transform: scale(var(--factors), var(--factors));\n}\n", "")
+	expectPrintedMangle(t, "a { transform: skewX(var(--angles)) }", "a {\n  transform: skewX(var(--angles));\n}\n", "")
+	expectPrintedMangle(t, "a { transform: translateX(env(offsets, 10px, 20px)) }", "a {\n  transform: translateX(env(offsets, 10px, 20px));\n}\n", "")
+	expectPrintedMangleMinify(t, "a { --offsets: 10px, 20px; transform: translateX(var(--offsets)) translateX(1px) }", "a{--offsets: 10px, 20px;transform:translateX(var(--offsets)) translate(1px)}", "")
+}
+
 func TestMangleAlpha(t *testing.T) {
 	alphas := []string{
 		"0", ".004", ".008", ".01", ".016", ".02", ".024", ".027", ".03", ".035", ".04", ".043", ".047", ".05", ".055", ".06",

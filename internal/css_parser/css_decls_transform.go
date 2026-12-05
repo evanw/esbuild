@@ -19,10 +19,19 @@ func turnPercentIntoNumberIfShorter(t *css_ast.Token) {
 // https://www.w3.org/TR/css-transforms-1/#two-d-transform-functions
 // https://drafts.csswg.org/css-transforms-2/#transform-functions
 func (p *parser) mangleTransforms(tokens []css_ast.Token) []css_ast.Token {
+nextTransform:
 	for i := range tokens {
 		if token := &tokens[i]; token.Kind == css_lexer.TFunction {
 			if args := *token.Children; css_ast.TokensAreCommaSeparated(args) {
 				n := len(args)
+
+				// These functions can expand to multiple comma-separated arguments,
+				// so the argument count is only known after substitution.
+				for _, arg := range args {
+					if arg.Kind == css_lexer.TFunction && (strings.EqualFold(arg.Text, "var") || strings.EqualFold(arg.Text, "env")) {
+						continue nextTransform
+					}
+				}
 
 				switch strings.ToLower(token.Text) {
 				////////////////////////////////////////////////////////////////////////////////
