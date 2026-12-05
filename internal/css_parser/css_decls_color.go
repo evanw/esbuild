@@ -819,29 +819,30 @@ func parseAlphaByte(token css_ast.Token) (uint32, bool) {
 }
 
 func parseColorByte(token css_ast.Token, scale float64) (uint32, bool) {
-	var i int
+	var value float64
 	var ok bool
 
 	switch token.Kind {
 	case css_lexer.TNumber:
 		if f, err := strconv.ParseFloat(token.Text, 64); err == nil {
-			i = int(math.Round(f * scale))
+			value = f * scale
 			ok = true
 		}
 
 	case css_lexer.TPercentage:
 		if f, err := strconv.ParseFloat(token.PercentageValue(), 64); err == nil {
-			i = int(math.Round(f * (255.0 / 100.0)))
+			value = f * (255.0 / 100.0)
 			ok = true
 		}
 	}
 
-	if i < 0 {
-		i = 0
-	} else if i > 255 {
-		i = 255
+	// Clamp before converting to an integer to avoid overflow.
+	if value < 0 {
+		value = 0
+	} else if value > 255 {
+		value = 255
 	}
-	return uint32(i), ok
+	return uint32(math.Round(value)), ok
 }
 
 func tryToConvertToHexWithoutClipping(x F64, y F64, z F64, a uint32) (uint32, bool) {
