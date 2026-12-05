@@ -663,6 +663,12 @@ func TestColorRGBA(t *testing.T) {
 	expectPrintedLowerMangle(t, "a { color: rgb(var(--x) var(--y) var(--z)) }", "a {\n  color: rgb(var(--x) var(--y) var(--z));\n}\n", "")
 }
 
+func TestColorRGBAClampsLargeValues(t *testing.T) {
+	expectPrintedMangle(t, "a { color: rgb(1e20 0 0) }", "a {\n  color: red;\n}\n", "")
+	expectPrintedMangle(t, "a { color: rgb(0 1e20% 0) }", "a {\n  color: #0f0;\n}\n", "")
+	expectPrintedMangle(t, "a { color: rgb(255 0 0 / 1e20) }", "a {\n  color: red;\n}\n", "")
+}
+
 func TestColorHSLA(t *testing.T) {
 	expectPrintedMangle(t, ".red { color: hsl(0, 100%, 50%) }", ".red {\n  color: red;\n}\n", "")
 	expectPrintedMangle(t, ".orange { color: hsl(30deg, 100%, 50%) }", ".orange {\n  color: #ff8000;\n}\n", "")
