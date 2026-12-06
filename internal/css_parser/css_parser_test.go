@@ -1777,6 +1777,25 @@ func TestAnimationName(t *testing.T) {
 	expectPrinted(t, "div { animation-name: none }", "div {\n  animation-name: none;\n}\n", "")
 	expectPrinted(t, "div { animation-name: unset }", "div {\n  animation-name: unset;\n}\n", "")
 	expectPrinted(t, "div { animation: 2s linear 'name 2', 3s infinite 'name 3' }", "div {\n  animation: 2s linear name\\ 2, 3s infinite name\\ 3;\n}\n", "")
+
+	// A function-form timing function consumes the timing-function slot, so a
+	// following keyword such as "ease" can still be the animation name.
+	contents := "@keyframes ease {} div { animation: steps(2) ease }"
+	expectPrinted(t, contents, "@keyframes ease {\n}\ndiv {\n  animation: steps(2) ease;\n}\n", "")
+
+	log := logger.NewDeferLog(logger.DeferLogNoVerboseOrDebug, nil)
+	tree := Parse(log, test.SourceForTest(contents), OptionsFromConfig(config.LoaderCSS, &config.Options{}))
+	symbols := ast.NewSymbolMap(1)
+	symbols.SymbolsForSource[0] = tree.Symbols
+	for i := range symbols.SymbolsForSource[0] {
+		if symbols.SymbolsForSource[0][i].OriginalName == "ease" {
+			// Simulate renaming the keyframe symbol. The shorthand reference must
+			// follow the same rename instead of being left as the keyword "ease".
+			symbols.SymbolsForSource[0][i].OriginalName = "a"
+		}
+	}
+	result := css_printer.Print(tree, symbols, css_printer.Options{})
+	test.AssertEqualWithDiff(t, string(result.CSS), "@keyframes a {\n}\ndiv {\n  animation: steps(2) a;\n}\n")
 }
 
 func TestAtRuleValidation(t *testing.T) {

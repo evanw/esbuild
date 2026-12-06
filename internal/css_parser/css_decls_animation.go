@@ -32,6 +32,14 @@ func (p *parser) processAnimationShorthand(tokens []css_ast.Token) {
 				continue
 			}
 
+		case css_lexer.TFunction:
+			if !found.timingFunction {
+				switch strings.ToLower(t.Text) {
+				case "cubic-bezier", "steps", "linear":
+					found.timingFunction = true
+				}
+			}
+
 		case css_lexer.TIdent:
 			if !found.timingFunction {
 				switch strings.ToLower(t.Text) {
