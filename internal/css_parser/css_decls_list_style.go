@@ -42,7 +42,7 @@ func (p *parser) processListStyleShorthand(tokens []css_ast.Token) {
 		case css_lexer.TFunction:
 			if !foundImage {
 				switch strings.ToLower(t.Text) {
-				case "src", "linear-gradient", "repeating-linear-gradient", "radial-gradient", "radial-linear-gradient":
+				case "src", "linear-gradient", "repeating-linear-gradient", "radial-gradient", "repeating-radial-gradient":
 					foundImage = true
 					continue
 				}
