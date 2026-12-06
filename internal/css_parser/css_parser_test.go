@@ -2831,6 +2831,7 @@ func TestFontFamily(t *testing.T) {
 
 func TestFont(t *testing.T) {
 	expectPrintedMangle(t, "a { font: caption }", "a {\n  font: caption;\n}\n", "")
+	expectPrintedMangle(t, "a { font: normal normal normal normal normal 1rem Arial }", "a {\n  font: normal normal normal normal normal 1rem Arial;\n}\n", "")
 	expectPrintedMangle(t, "a { font: normal 1px }", "a {\n  font: normal 1px;\n}\n", "")
 	expectPrintedMangle(t, "a { font: normal bold }", "a {\n  font: normal bold;\n}\n", "")
 	expectPrintedMangle(t, "a { font: 1rem 'aaa bbb' }", "a {\n  font: 1rem aaa bbb;\n}\n", "")
