@@ -1,6 +1,8 @@
 package css_parser
 
 import (
+	"strings"
+
 	"github.com/evanw/esbuild/internal/css_ast"
 	"github.com/evanw/esbuild/internal/css_lexer"
 	"github.com/evanw/esbuild/internal/logger"
@@ -22,8 +24,9 @@ type borderRadiusCorner struct {
 }
 
 type borderRadiusTracker struct {
-	corners   [4]borderRadiusCorner
-	important bool // True if all active rules were flagged as "!important"
+	corners       [4]borderRadiusCorner
+	nextRuleIndex int
+	important     bool // True if all active rules were flagged as "!important"
 }
 
 func (borderRadius *borderRadiusTracker) updateCorner(rules []css_ast.Rule, corner int, new borderRadiusCorner) {
@@ -35,12 +38,40 @@ func (borderRadius *borderRadiusTracker) updateCorner(rules []css_ast.Rule, corn
 	borderRadius.corners[corner] = new
 }
 
-func (borderRadius *borderRadiusTracker) mangleCorners(rules []css_ast.Rule, decl *css_ast.RDeclaration, minifyWhitespace bool) {
+func (borderRadius *borderRadiusTracker) startRule(rules []css_ast.Rule, decl *css_ast.RDeclaration) {
+	previousEnd := borderRadius.nextRuleIndex
+	borderRadius.nextRuleIndex = len(rules)
+
 	// Reset if we see a change in the "!important" flag
 	if borderRadius.important != decl.Important {
 		borderRadius.corners = [4]borderRadiusCorner{}
 		borderRadius.important = decl.Important
+		return
 	}
+
+	// Nested rules, resets, and aliases can also set the physical corners.
+	for _, rule := range rules[previousEnd : len(rules)-1] {
+		switch data := rule.Data.(type) {
+		case nil:
+			continue
+		case *css_ast.RDeclaration:
+			switch strings.ToLower(data.KeyText) {
+			case "all", "border-start-start-radius", "border-start-end-radius", "border-end-start-radius", "border-end-end-radius",
+				"-webkit-border-radius", "-webkit-border-top-left-radius", "-webkit-border-top-right-radius",
+				"-webkit-border-bottom-left-radius", "-webkit-border-bottom-right-radius",
+				"-moz-border-radius", "-moz-border-radius-topleft", "-moz-border-radius-topright",
+				"-moz-border-radius-bottomleft", "-moz-border-radius-bottomright":
+			default:
+				continue
+			}
+		}
+		borderRadius.corners = [4]borderRadiusCorner{}
+		break
+	}
+}
+
+func (borderRadius *borderRadiusTracker) mangleCorners(rules []css_ast.Rule, decl *css_ast.RDeclaration, minifyWhitespace bool) {
+	borderRadius.startRule(rules, decl)
 
 	tokens := decl.Value
 	beforeSplit := len(tokens)
@@ -106,11 +137,7 @@ func (borderRadius *borderRadiusTracker) mangleCorners(rules []css_ast.Rule, dec
 }
 
 func (borderRadius *borderRadiusTracker) mangleCorner(rules []css_ast.Rule, decl *css_ast.RDeclaration, minifyWhitespace bool, corner int) {
-	// Reset if we see a change in the "!important" flag
-	if borderRadius.important != decl.Important {
-		borderRadius.corners = [4]borderRadiusCorner{}
-		borderRadius.important = decl.Important
-	}
+	borderRadius.startRule(rules, decl)
 
 	if tokens := decl.Value; (len(tokens) == 1 && tokens[0].Kind.IsNumeric()) ||
 		(len(tokens) == 2 && tokens[0].Kind.IsNumeric() && tokens[1].Kind.IsNumeric()) {
@@ -197,17 +224,23 @@ func (borderRadius *borderRadiusTracker) compactRules(rules []css_ast.Rule, keyR
 		tokens = append(tokens, secondTokens...)
 	}
 
-	// Remove all of the existing declarations
+	// Find the original location before removing the declarations, since multiple
+	// corners can come from the same declaration.
 	var minLoc logger.Loc
 	for i, corner := range borderRadius.corners {
 		if loc := rules[corner.ruleIndex].Loc; i == 0 || loc.Start < minLoc.Start {
 			minLoc = loc
 		}
-		rules[corner.ruleIndex] = css_ast.Rule{}
 	}
 
-	// Insert the combined declaration where the last rule was
-	rules[borderRadius.corners[3].ruleIndex] = css_ast.Rule{Loc: minLoc, Data: &css_ast.RDeclaration{
+	// Insert at the last rule so any earlier fallback declarations stay earlier.
+	ruleIndex := uint32(len(rules) - 1)
+	for i, corner := range borderRadius.corners {
+		rules[corner.ruleIndex] = css_ast.Rule{}
+		borderRadius.corners[i].ruleIndex = ruleIndex
+		borderRadius.corners[i].wasSingleRule = false
+	}
+	rules[ruleIndex] = css_ast.Rule{Loc: minLoc, Data: &css_ast.RDeclaration{
 		Key:       css_ast.DBorderRadius,
 		KeyText:   "border-radius",
 		Value:     tokens,
