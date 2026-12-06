@@ -16,6 +16,21 @@ func (p *parser) lowerAndMangleBoxShadow(tokens []css_ast.Token, wouldClipColor 
 	foundUnexpectedToken := false
 
 	for i, t := range tokens {
+		if t.Kind == css_lexer.TDimension {
+			// Preserve invalid dimensions such as "0s" instead of turning them into "0".
+			switch strings.ToLower(t.DimensionUnit()) {
+			case "cm", "mm", "q", "in", "pt", "pc", "px",
+				"em", "ex", "cap", "ch", "ic", "lh", "rem", "rex", "rcap", "rch", "ric", "rlh",
+				"vw", "vh", "vi", "vb", "vmin", "vmax",
+				"svw", "svh", "svi", "svb", "svmin", "svmax",
+				"lvw", "lvh", "lvi", "lvb", "lvmin", "lvmax",
+				"dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax",
+				"cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax":
+			default:
+				foundUnexpectedToken = true
+				continue
+			}
+		}
 		if t.Kind == css_lexer.TNumber || t.Kind == css_lexer.TDimension {
 			if numbersDone {
 				// Track if we found a non-number in between two numbers
