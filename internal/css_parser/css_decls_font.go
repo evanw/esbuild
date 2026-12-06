@@ -15,10 +15,17 @@ func (p *parser) mangleFont(tokens []css_ast.Token) []css_ast.Token {
 
 	// Scan up to the font size
 	pos := 0
+	optionalComponents := 0
 	for ; pos < len(tokens); pos++ {
 		token := tokens[pos]
 		if isFontSize(token) {
 			break
+		}
+		if token.Kind == css_lexer.TIdent || token.Kind == css_lexer.TNumber {
+			optionalComponents++
+			if optionalComponents > 4 {
+				return tokens
+			}
 		}
 
 		switch token.Kind {
