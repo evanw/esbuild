@@ -1779,6 +1779,19 @@ func TestAnimationName(t *testing.T) {
 	expectPrinted(t, "div { animation: 2s linear 'name 2', 3s infinite 'name 3' }", "div {\n  animation: 2s linear name\\ 2, 3s infinite name\\ 3;\n}\n", "")
 }
 
+func TestListStyle(t *testing.T) {
+	contents := "@counter-style custom-counter { system: cyclic; symbols: \"*\" } a { list-style: repeating-radial-gradient(red, blue) custom-counter }"
+	expectPrintedLocal(t, contents,
+		"@counter-style custom-counter {\n  system: cyclic;\n  symbols: \"*\";\n}\na {\n  list-style: repeating-radial-gradient(red, blue) custom-counter;\n}\n", "")
+
+	log := logger.NewDeferLog(logger.DeferLogNoVerboseOrDebug, nil)
+	tree := Parse(log, test.SourceForTest(contents), OptionsFromConfig(config.LoaderLocalCSS, &config.Options{}))
+	log.Done()
+	if ref, ok := tree.LocalScope["custom-counter"]; !ok || tree.Symbols[ref.Ref.InnerIndex].UseCountEstimate != 2 {
+		t.Fatal("expected custom counter-style name to be shared by its definition and list-style reference")
+	}
+}
+
 func TestAtRuleValidation(t *testing.T) {
 	expectPrinted(t, "a {} b {} c {} @charset \"UTF-8\";", "a {\n}\nb {\n}\nc {\n}\n@charset \"UTF-8\";\n",
 		"<stdin>: WARNING: \"@charset\" must be the first rule in the file\n"+
