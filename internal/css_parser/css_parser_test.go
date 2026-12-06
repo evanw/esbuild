@@ -2122,6 +2122,16 @@ func TestBoxShadow(t *testing.T) {
 	expectPrintedMangle(t, "a { box-shadow: inset 0px 0px 0px 0px 0px magenta; }", "a {\n  box-shadow: inset 0 0 0 0 0 #f0f;\n}\n", "")
 	expectPrintedMangleMinify(t, "a { box-shadow: rebeccapurple , yellow , black }", "a{box-shadow:#639,#ff0,#000}", "")
 	expectPrintedMangleMinify(t, "a { box-shadow: rgb(255, 0, 17) 0 0 1 inset }", "a{box-shadow:#f01 0 0 1 inset}", "")
+
+	// Check dimension units before minifying zero lengths.
+	expectPrintedMangle(t, "a { box-shadow: 1px 1px 0s }", "a {\n  box-shadow: 1px 1px 0s;\n}\n", "")
+	expectPrintedMangle(t, "a { box-shadow: 1px 1px 0deg }", "a {\n  box-shadow: 1px 1px 0deg;\n}\n", "")
+	expectPrintedMangle(t, "a { box-shadow: 1px 1px 0px 0s }", "a {\n  box-shadow: 1px 1px 0 0s;\n}\n", "")
+	expectPrintedMangle(t, "a { box-shadow: 1px 1px 0s 0px }", "a {\n  box-shadow: 1px 1px 0s 0;\n}\n", "")
+	expectPrintedMangle(t, "a { box-shadow: 0s 0px }", "a {\n  box-shadow: 0s 0;\n}\n", "")
+	expectPrintedMangle(t, "a { box-shadow: 1px 1px 0unknown }", "a {\n  box-shadow: 1px 1px 0unknown;\n}\n", "")
+	expectPrintedMangle(t, "a { box-shadow: 1px 1px 0PX 0CQMIN }", "a {\n  box-shadow: 1px 1px;\n}\n", "")
+	expectPrintedMangleMinify(t, "a { box-shadow: 1px 1px 0px, inset 2px 2px 0s, 3px 3px 0px 0px red }", "a{box-shadow:1px 1px,inset 2px 2px 0s,3px 3px red}", "")
 }
 
 func TestMangleTime(t *testing.T) {
