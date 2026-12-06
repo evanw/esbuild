@@ -2105,6 +2105,18 @@ func TestBorderRadius(t *testing.T) {
 	expectPrintedMangle(t, "a { border-radius: 0; border-top-left-radius: 2rem; }", "a {\n  border-radius: 0;\n  border-top-left-radius: 2rem;\n}\n", "")
 }
 
+func TestBorderRadiusDeclarationOrder(t *testing.T) {
+	expectPrintedMangle(t, "a { border-radius: 1px; border-top-left-radius: 1rem; border-top-left-radius: 2px }",
+		"a {\n  border-top-left-radius: 1rem;\n  border-radius: 2px 1px 1px;\n}\n", "")
+	expectPrintedMangle(t, "a { border-radius: 1px; border-top-left-radius: 2px; border-top-left-radius: 1rem; border-top-left-radius: 3px }",
+		"a {\n  border-top-left-radius: 1rem;\n  border-radius: 3px 1px 1px;\n}\n", "")
+
+	expectPrintedMangle(t, "a { border-radius: 1px; all: initial; border-top-left-radius: 2px }",
+		"a {\n  border-radius: 1px;\n  all: initial;\n  border-top-left-radius: 2px;\n}\n", "")
+	expectPrintedMangle(t, "a { border-radius: 1px; border-start-start-radius: 1rem; border-top-left-radius: 2px }",
+		"a {\n  border-radius: 1px;\n  border-start-start-radius: 1rem;\n  border-top-left-radius: 2px;\n}\n", "")
+}
+
 func TestBoxShadow(t *testing.T) {
 	expectPrinted(t, "a { box-shadow: inset 0px 0px 0px 0px black }", "a {\n  box-shadow: inset 0px 0px 0px 0px black;\n}\n", "")
 	expectPrintedMangle(t, "a { box-shadow: 0px 0px 0px 0px inset black }", "a {\n  box-shadow: 0 0 inset #000;\n}\n", "")
