@@ -4471,6 +4471,33 @@ func TestTopLevelAwaitCyclicDependenciesIssue4498(t *testing.T) {
 	})
 }
 
+// https://github.com/evanw/esbuild/issues/4662
+func TestTopLevelAwaitExportStarIssue4662(t *testing.T) {
+	default_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/probe.mjs": `
+				const targetModule = await import("./asyncBridge.mjs");
+				console.info("Dummy result:", targetModule.getDummy());
+			`,
+			"/asyncBridge.mjs": `
+				export * from "./asyncSource.mjs";
+				export const alternateDummy = 1919;
+			`,
+			"/asyncSource.mjs": `
+				export let dummy = 114;
+				dummy = await new Promise((resolve) => setTimeout(() => resolve(514), 100));
+				export function getDummy() { return dummy; }
+			`,
+		},
+		entryPaths: []string{"/probe.mjs"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			OutputFormat:  config.FormatESModule,
+			AbsOutputFile: "/out.mjs",
+		},
+	})
+}
+
 func TestAssignToImport(t *testing.T) {
 	default_suite.expectBundled(t, bundled{
 		files: map[string]string{

@@ -6950,6 +6950,40 @@ if (false) await foo;
 if (false) for await (foo of bar) ;
 
 ================================================================================
+TestTopLevelAwaitExportStarIssue4662
+---------- /out.mjs ----------
+// asyncSource.mjs
+function getDummy() {
+  return dummy;
+}
+var dummy;
+var init_asyncSource = __esm({
+  async "asyncSource.mjs"() {
+    dummy = 114;
+    dummy = await new Promise((resolve) => setTimeout(() => resolve(514), 100));
+  }
+});
+
+// asyncBridge.mjs
+var asyncBridge_exports = {};
+__export(asyncBridge_exports, {
+  alternateDummy: () => alternateDummy,
+  dummy: () => dummy,
+  getDummy: () => getDummy
+});
+var alternateDummy;
+var init_asyncBridge = __esm({
+  async "asyncBridge.mjs"() {
+    await init_asyncSource();
+    alternateDummy = 1919;
+  }
+});
+
+// probe.mjs
+var targetModule = await init_asyncBridge().then(() => asyncBridge_exports);
+console.info("Dummy result:", targetModule.getDummy());
+
+================================================================================
 TestTopLevelAwaitForbiddenRequireDeadBranch
 ---------- /out.js ----------
 (() => {
