@@ -1506,6 +1506,23 @@ func (c *linkerContext) scanImportsAndExports() {
 	// are ignored for those modules.
 	c.timer.Begin("Step 3")
 	exportStarStack := make([]uint32, 0, 32)
+	// ES modules are always strict, and entry points can make other formats strict too.
+	strictMode := c.options.OutputFormat.KeepESMImportExportSyntax()
+	if !strictMode {
+		for _, entryPoint := range c.graph.EntryPoints() {
+			if repr, ok := c.graph.Files[entryPoint.SourceIndex].InputFile.Repr.(*graph.JSRepr); ok {
+				for _, directive := range repr.AST.Directives {
+					if directive == "use strict" {
+						strictMode = true
+						break
+					}
+				}
+			}
+			if strictMode {
+				break
+			}
+		}
+	}
 	for _, sourceIndex := range c.graph.ReachableFiles {
 		repr, ok := c.graph.Files[sourceIndex].InputFile.Repr.(*graph.JSRepr)
 		if !ok {
@@ -1516,7 +1533,7 @@ func (c *linkerContext) scanImportsAndExports() {
 		// generation is done here because at this point we know that the
 		// "ExportsKind" field has its final value and will not be changed.
 		if repr.AST.HasLazyExport {
-			c.generateCodeForLazyExport(sourceIndex)
+			c.generateCodeForLazyExport(sourceIndex, strictMode)
 		}
 
 		// Propagate exports for export star statements
@@ -2107,7 +2124,7 @@ func (c *linkerContext) validateComposesFromProperties(rootFile *graph.LinkerFil
 	}
 }
 
-func (c *linkerContext) generateCodeForLazyExport(sourceIndex uint32) {
+func (c *linkerContext) generateCodeForLazyExport(sourceIndex uint32, strictMode bool) {
 	file := &c.graph.Files[sourceIndex]
 	repr := file.InputFile.Repr.(*graph.JSRepr)
 
@@ -2228,7 +2245,9 @@ func (c *linkerContext) generateCodeForLazyExport(sourceIndex uint32) {
 			if str, ok := property.Key.Data.(*js_ast.EString); ok &&
 				(!file.IsEntryPoint() || js_ast.IsIdentifierUTF16(str.Value) ||
 					!c.options.UnsupportedJSFeatures.Has(compat.ArbitraryModuleNamespaceNames)) {
-				if name := helpers.UTF16ToString(str.Value); name != "default" {
+				// These names cannot be used for generated bindings in strict mode.
+				if name := helpers.UTF16ToString(str.Value); name != "default" &&
+					(!strictMode || (name != "eval" && name != "arguments")) {
 					ref, partIndex := generateExport(property.Key.Loc, name, name)
 
 					// This initializes the generated variable with a copy of the property

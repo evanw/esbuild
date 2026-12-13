@@ -736,6 +736,57 @@ func TestLoaderJSONNoBundleES6ArbitraryModuleNamespaceNames(t *testing.T) {
 	})
 }
 
+func TestLoaderJSONNoBundleES6EvalAndArguments(t *testing.T) {
+	loader_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/data.json": `{"eval":{"a":1},"arguments":2,"ok":3}`,
+		},
+		entryPaths: []string{"/data.json"},
+		options: config.Options{
+			Mode:          config.ModeConvertFormat,
+			OutputFormat:  config.FormatESModule,
+			AbsOutputFile: "/out.js",
+		},
+	})
+}
+
+func TestLoaderJSONBundleCommonJSEvalAndArguments(t *testing.T) {
+	loader_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/entry.js": `
+				import {eval as ev, arguments as args, ok} from './data.json'
+				export {ev as eval, args as arguments, ok}
+			`,
+			"/data.json": `{"eval":{"a":1},"arguments":2,"ok":3}`,
+		},
+		entryPaths: []string{"/entry.js"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			OutputFormat:  config.FormatCommonJS,
+			AbsOutputFile: "/out.js",
+		},
+	})
+}
+
+func TestLoaderJSONBundleIIFEEvalAndArguments(t *testing.T) {
+	loader_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/entry.js": `
+				import {eval as ev, arguments as args, ok} from './data.json'
+				export {ev as eval, args as arguments, ok}
+			`,
+			"/data.json": `{"eval":{"a":1},"arguments":2,"ok":3}`,
+		},
+		entryPaths: []string{"/entry.js"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			OutputFormat:  config.FormatIIFE,
+			GlobalName:    []string{"Data"},
+			AbsOutputFile: "/out.js",
+		},
+	})
+}
+
 func TestLoaderJSONNoBundleCommonJS(t *testing.T) {
 	loader_suite.expectBundled(t, bundled{
 		files: map[string]string{
