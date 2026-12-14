@@ -324,15 +324,11 @@ func ParseSourceMap(log logger.Log, source logger.Source) *sourcemap.SourceMap {
 
 		// Try resolving relative source URLs into absolute source URLs.
 		// See https://tc39.es/ecma426/#resolving-sources for details.
-		var sourceURLPrefix string
-		var baseURL *url.URL
-		if sourceRoot != "" {
-			if index := strings.LastIndexByte(sourceRoot, '/'); index != -1 {
-				sourceURLPrefix = sourceRoot[:index+1]
-			} else {
-				sourceURLPrefix = sourceRoot + "/"
-			}
+		sourceURLPrefix := sourceRoot
+		if sourceURLPrefix != "" && !strings.HasSuffix(sourceURLPrefix, "/") {
+			sourceURLPrefix += "/"
 		}
+		var baseURL *url.URL
 		if source.KeyPath.Namespace == "file" {
 			baseURL = helpers.FileURLFromFilePath(source.KeyPath.Text)
 		}

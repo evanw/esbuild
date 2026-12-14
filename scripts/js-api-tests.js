@@ -638,6 +638,26 @@ let buildTests = {
     assert.strictEqual(json.sourceRoot, 'https://example.com/')
   },
 
+  async sourceMapInputSourceRoot({ esbuild, testDir }) {
+    const input = path.join(testDir, 'in.js')
+    const output = path.join(testDir, 'out.js')
+    await writeFileAsync(input, 'console.log(1)\n//# sourceMappingURL=in.js.map')
+    for (const sourceRoot of ['../src', 'https://example.com', 'https://example.com/src']) {
+      for (const suffix of ['', '/']) {
+        await writeFileAsync(input + '.map', JSON.stringify({
+          version: 3,
+          sourceRoot: sourceRoot + suffix,
+          sources: ['in.ts'],
+          names: [],
+          mappings: 'AAAA',
+        }))
+        await esbuild.build({ entryPoints: [input], outfile: output, sourcemap: true })
+        const map = JSON.parse(await readFileAsync(output + '.map', 'utf8'))
+        assert.deepStrictEqual(map.sources, [sourceRoot + '/in.ts'])
+      }
+    }
+  },
+
   async sourceMapWithDisabledFile({ esbuild, testDir }) {
     const input = path.join(testDir, 'in.js')
     const disabled = path.join(testDir, 'disabled.js')
