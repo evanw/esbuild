@@ -964,6 +964,61 @@ TestLoaderInlineSourceMapAbsolutePathIssue4075Windows
 /*# sourceMappingURL=entry.css.map */
 
 ================================================================================
+TestLoaderJSONBundleCommonJSEvalAndArguments
+---------- /out.js ----------
+// entry.js
+var entry_exports = {};
+__export(entry_exports, {
+  arguments: () => arguments,
+  eval: () => eval,
+  ok: () => ok
+});
+module.exports = __toCommonJS(entry_exports);
+
+// data.json
+var eval = { a: 1 };
+var arguments = 2;
+var ok = 3;
+
+================================================================================
+TestLoaderJSONBundleCommonJSStrictModeEvalAndArguments
+---------- /out.js ----------
+"use strict";
+
+// entry.js
+var entry_exports = {};
+__export(entry_exports, {
+  arguments: () => arguments2,
+  eval: () => eval2,
+  ok: () => ok
+});
+module.exports = __toCommonJS(entry_exports);
+
+// data.json
+var eval2 = { a: 1 };
+var arguments2 = 2;
+var ok = 3;
+
+================================================================================
+TestLoaderJSONBundleIIFEEvalAndArguments
+---------- /out.js ----------
+var Data = (() => {
+  // entry.js
+  var entry_exports = {};
+  __export(entry_exports, {
+    arguments: () => arguments,
+    eval: () => eval,
+    ok: () => ok
+  });
+
+  // data.json
+  var eval = { a: 1 };
+  var arguments = 2;
+  var ok = 3;
+  return __toCommonJS(entry_exports);
+})();
+
+================================================================================
 TestLoaderJSONCommonJSAndES6
 ---------- /out.js ----------
 // x.json
@@ -1032,6 +1087,20 @@ export {
   test_default as default,
   invalid_identifier as "invalid-identifier",
   test
+};
+
+================================================================================
+TestLoaderJSONNoBundleES6EvalAndArguments
+---------- /out.js ----------
+var eval2 = { a: 1 };
+var arguments2 = 2;
+var ok = 3;
+var data_default = { eval: eval2, arguments: arguments2, ok };
+export {
+  arguments2 as arguments,
+  data_default as default,
+  eval2 as eval,
+  ok
 };
 
 ================================================================================
