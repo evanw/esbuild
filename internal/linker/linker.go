@@ -2245,10 +2245,14 @@ func (c *linkerContext) generateCodeForLazyExport(sourceIndex uint32, strictMode
 			if str, ok := property.Key.Data.(*js_ast.EString); ok &&
 				(!file.IsEntryPoint() || js_ast.IsIdentifierUTF16(str.Value) ||
 					!c.options.UnsupportedJSFeatures.Has(compat.ArbitraryModuleNamespaceNames)) {
-				// These names cannot be used for generated bindings in strict mode.
-				if name := helpers.UTF16ToString(str.Value); name != "default" &&
-					(!strictMode || (name != "eval" && name != "arguments")) {
-					ref, partIndex := generateExport(property.Key.Loc, name, name)
+				if name := helpers.UTF16ToString(str.Value); name != "default" {
+					// These names are forbidden for generated bindings in strict mode,
+					// but can still be exported under their original names.
+					localName := name
+					if strictMode && (name == "eval" || name == "arguments") {
+						localName += "2"
+					}
+					ref, partIndex := generateExport(property.Key.Loc, localName, name)
 
 					// This initializes the generated variable with a copy of the property
 					// value, which is INCORRECT for values that are objects/arrays because
