@@ -1824,6 +1824,47 @@ func TestTreeShakingBinaryOperators(t *testing.T) {
 	})
 }
 
+func TestTreeShakingNumberLiteralArithmetic(t *testing.T) {
+	dce_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/entry.js": `
+				import { used } from './arithmetic.js'
+				console.log(used)
+			`,
+			"/arithmetic.js": `
+				export const unused = {
+					add: 1 + 2,
+					subtract: 3 - 1,
+					multiply: 30 * 1000,
+					divide: 1 / 0,
+					remainder: 1 % 0,
+					exponentiate: 2 ** 3,
+					leftShift: 2 << 1,
+					rightShift: 2 >> 1,
+					unsignedRightShift: 2 >>> 1,
+					or: 1 | 2,
+					and: 1 & 2,
+					xor: 1 ^ 2,
+					nested: (30 * 1000 + 10) << 2,
+				}
+				export const used = { delay: 30 * 1000 }
+
+				const object = { valueOf() { console.log('coercion'); return 1 } }
+				export const keepCoercion = (object * 2) + 1
+				export const keepCall = getNumber() + 1
+				export const keepBigIntDivision = 1n / 0n
+				export const keepMixedTypes = 1n + 1
+			`,
+		},
+		entryPaths: []string{"/entry.js"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			AbsOutputFile: "/out.js",
+			OutputFormat:  config.FormatIIFE,
+		},
+	})
+}
+
 func TestTreeShakingNoBundleESM(t *testing.T) {
 	dce_suite.expectBundled(t, bundled{
 		files: map[string]string{
