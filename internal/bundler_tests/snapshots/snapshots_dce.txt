@@ -3223,6 +3223,25 @@ TestTreeShakingNoBundleIIFE
 })();
 
 ================================================================================
+TestTreeShakingNumberLiteralArithmetic
+---------- /out.js ----------
+(() => {
+  // arithmetic.js
+  var used = { delay: 30 * 1e3 };
+  var object = { valueOf() {
+    console.log("coercion");
+    return 1;
+  } };
+  var keepCoercion = object * 2 + 1;
+  var keepCall = getNumber() + 1;
+  var keepBigIntDivision = 1n / 0n;
+  var keepMixedTypes = 1n + 1;
+
+  // entry.js
+  console.log(used);
+})();
+
+================================================================================
 TestTreeShakingObjectProperty
 ---------- /out.js ----------
 let keep1 = { x };

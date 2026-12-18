@@ -2429,6 +2429,22 @@ func (ctx HelperContext) ClassCanBeRemovedIfUnused(class Class) bool {
 	return true
 }
 
+// Arithmetic on number literals cannot throw or invoke user-defined coercion.
+// Check the expression in one pass, including nested arithmetic.
+func isNumberLiteralArithmetic(expr E) bool {
+	switch e := expr.(type) {
+	case *ENumber:
+		return true
+	case *EBinary:
+		switch e.Op {
+		case BinOpAdd, BinOpSub, BinOpMul, BinOpDiv, BinOpRem, BinOpPow,
+			BinOpShl, BinOpShr, BinOpUShr, BinOpBitwiseOr, BinOpBitwiseAnd, BinOpBitwiseXor:
+			return isNumberLiteralArithmetic(e.Left.Data) && isNumberLiteralArithmetic(e.Right.Data)
+		}
+	}
+	return false
+}
+
 func (ctx HelperContext) ExprCanBeRemovedIfUnused(expr Expr) bool {
 	switch e := expr.Data.(type) {
 	case *EAnnotation:
@@ -2615,6 +2631,7 @@ func (ctx HelperContext) ExprCanBeRemovedIfUnused(expr Expr) bool {
 				return KnownPrimitiveType(e.Right.Data) == left && ctx.ExprCanBeRemovedIfUnused(e.Left) && ctx.ExprCanBeRemovedIfUnused(e.Right)
 			}
 		}
+		return isNumberLiteralArithmetic(e)
 
 	case *ETemplate:
 		// A template can be removed if it has no tag and every value has no side
