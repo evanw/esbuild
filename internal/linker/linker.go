@@ -179,10 +179,11 @@ type chunkReprJS struct {
 	partsInChunkInOrder []partRange
 
 	// For code splitting
-	exportsToOtherChunks   map[ast.Ref]string
-	importsFromOtherChunks map[uint32]crossChunkImportItemArray
-	crossChunkPrefixStmts  []js_ast.Stmt
-	crossChunkSuffixStmts  []js_ast.Stmt
+	exportsToOtherChunks              map[ast.Ref]string
+	importsFromOtherChunks            map[uint32]crossChunkImportItemArray
+	crossChunkPrefixStmts             []js_ast.Stmt
+	crossChunkSuffixStmts             []js_ast.Stmt
+	dynamicImportNamespaceExportAlias string
 
 	cssChunkIndex uint32
 	hasCSSChunk   bool
@@ -920,9 +921,10 @@ func (c *linkerContext) computeCrossChunkDependencies() {
 	}
 
 	type chunkMeta struct {
-		imports        map[ast.Ref]bool
-		exports        map[ast.Ref]bool
-		dynamicImports map[int]bool
+		imports                       map[ast.Ref]bool
+		exports                       map[ast.Ref]bool
+		dynamicImports                map[int]bool
+		dynamicImportNamespaceTargets map[int]bool
 	}
 
 	chunkMetas := make([]chunkMeta, len(c.chunks))
@@ -966,6 +968,12 @@ func (c *linkerContext) computeCrossChunkDependencies() {
 										chunkMeta.dynamicImports = make(map[int]bool)
 									}
 									chunkMeta.dynamicImports[int(otherChunkIndex)] = true
+									if record.Phase == ast.EvaluationPhase {
+										if chunkMeta.dynamicImportNamespaceTargets == nil {
+											chunkMeta.dynamicImportNamespaceTargets = make(map[int]bool)
+										}
+										chunkMeta.dynamicImportNamespaceTargets[int(otherChunkIndex)] = true
+									}
 								}
 							}
 						}
@@ -1068,6 +1076,74 @@ func (c *linkerContext) computeCrossChunkDependencies() {
 		}(chunkIndex, chunk)
 	}
 	waitGroup.Wait()
+
+	// A statically imported namespace object is generated inside the shared
+	// chunk. When the same file is also dynamically imported, the dynamic import
+	// normally returns the namespace object of its entry point chunk instead.
+	// Export the generated object from that entry point so both imports can use
+	// the same object.
+	if c.options.OutputFormat == config.FormatESModule {
+		dynamicImportTargets := make(map[int]bool)
+		for _, chunkMeta := range chunkMetas {
+			for chunkIndex := range chunkMeta.dynamicImportNamespaceTargets {
+				dynamicImportTargets[chunkIndex] = true
+			}
+		}
+
+		aliasesByUniqueKey := make(map[string]string)
+		for chunkIndex, chunk := range c.chunks {
+			if !chunk.isEntryPoint || !dynamicImportTargets[chunkIndex] {
+				continue
+			}
+
+			repr, ok := c.graph.Files[chunk.sourceIndex].InputFile.Repr.(*graph.JSRepr)
+			if !ok || (repr.AST.ExportsKind != js_ast.ExportsESM && repr.AST.ExportsKind != js_ast.ExportsESMWithDynamicFallback) {
+				continue
+			}
+
+			// Only do this if some other chunk uses this module's namespace object.
+			needsNamespaceObject := false
+			for importerChunkIndex, chunkMeta := range chunkMetas {
+				if importerChunkIndex != chunkIndex && chunkMeta.imports[repr.AST.ExportsRef] {
+					needsNamespaceObject = true
+					break
+				}
+			}
+			if !needsNamespaceObject {
+				continue
+			}
+
+			alias := "__esbuild_internal_namespace"
+			for {
+				if _, exists := repr.Meta.ResolvedExports[alias]; !exists {
+					break
+				}
+				alias += "_"
+			}
+
+			chunk.chunkRepr.(*chunkReprJS).dynamicImportNamespaceExportAlias = alias
+			chunkMetas[chunkIndex].imports[repr.AST.ExportsRef] = true
+			aliasesByUniqueKey[chunk.uniqueKey] = alias
+		}
+
+		if len(aliasesByUniqueKey) > 0 {
+			for _, sourceIndex := range c.graph.ReachableFiles {
+				repr, ok := c.graph.Files[sourceIndex].InputFile.Repr.(*graph.JSRepr)
+				if !ok {
+					continue
+				}
+
+				for importRecordIndex := range repr.AST.ImportRecords {
+					record := &repr.AST.ImportRecords[importRecordIndex]
+					if record.Kind == ast.ImportDynamic && record.Phase == ast.EvaluationPhase && record.Flags.Has(ast.ContainsUniqueKey) {
+						if alias, ok := aliasesByUniqueKey[record.Path.Text]; ok {
+							record.DynamicImportNamespaceExportAlias = alias
+						}
+					}
+				}
+			}
+		}
+	}
 
 	// Mark imported symbols as exported in the chunk from which they are declared
 	for chunkIndex := range c.chunks {
@@ -5178,7 +5254,14 @@ func (c *linkerContext) generateEntryPointTailJS(
 				}
 			}
 
-			if len(repr.Meta.SortedAndFilteredExportAliases) > 0 {
+			dynamicImportNamespaceExportAlias := ""
+			if file.EntryPointChunkIndex < uint32(len(c.chunks)) {
+				if chunkRepr, ok := c.chunks[file.EntryPointChunkIndex].chunkRepr.(*chunkReprJS); ok {
+					dynamicImportNamespaceExportAlias = chunkRepr.dynamicImportNamespaceExportAlias
+				}
+			}
+
+			if len(repr.Meta.SortedAndFilteredExportAliases) > 0 || dynamicImportNamespaceExportAlias != "" {
 				// If the output format is ES6 modules and we're an entry point, generate an
 				// ES6 export statement containing all exports. Except don't do that if this
 				// entry point is a CommonJS-style module, since that would generate an ES6
@@ -5276,6 +5359,13 @@ func (c *linkerContext) generateEntryPointTailJS(
 							Alias: alias,
 						})
 					}
+				}
+
+				if dynamicImportNamespaceExportAlias != "" {
+					items = append(items, js_ast.ClauseItem{
+						Name:  ast.LocRef{Ref: repr.AST.ExportsRef},
+						Alias: dynamicImportNamespaceExportAlias,
+					})
 				}
 
 				stmts = append(stmts, js_ast.Stmt{Data: &js_ast.SExportClause{Items: items}})

@@ -117,6 +117,25 @@ func TestSplittingDynamicAndNotDynamicES6IntoES6(t *testing.T) {
 	})
 }
 
+func TestSplittingDynamicAndStaticNamespaceIssue4697(t *testing.T) {
+	splitting_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/entry.js": `
+				import * as staticNs from "./store.js"
+				import("./store.js").then(dynamicNs => console.log(staticNs === dynamicNs))
+			`,
+			"/store.js": `export const count = 1`,
+		},
+		entryPaths: []string{"/entry.js"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			CodeSplitting: true,
+			OutputFormat:  config.FormatESModule,
+			AbsOutputDir:  "/out",
+		},
+	})
+}
+
 func TestSplittingDynamicAndNotDynamicCommonJSIntoES6(t *testing.T) {
 	splitting_suite.expectBundled(t, bundled{
 		files: map[string]string{

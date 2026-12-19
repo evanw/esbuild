@@ -167,6 +167,10 @@ type ImportRecord struct {
 	Path         logger.Path
 	Range        logger.Range
 
+	// If non-empty, the result of this dynamic import is replaced with the
+	// corresponding export from the imported entry point's namespace object.
+	DynamicImportNamespaceExportAlias string
+
 	// If the "HandlesImportErrors" flag is present, then this is the location
 	// of the error handler. This is used for error reporting.
 	ErrorHandlerLoc logger.Loc

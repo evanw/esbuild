@@ -1398,6 +1398,7 @@ func (p *printer) printQuotedUTF16(data []uint16, flags printQuotedFlags) {
 
 func (p *printer) printRequireOrImportExpr(importRecordIndex uint32, level js_ast.L, flags printExprFlags, closeParenLoc logger.Loc, phase ast.ImportPhase) {
 	record := &p.importRecords[importRecordIndex]
+	hasDynamicImportNamespaceExport := record.DynamicImportNamespaceExportAlias != ""
 
 	if level >= js_ast.LNew || (flags&isNewTarget) != 0 {
 		p.print("(")
@@ -1473,21 +1474,25 @@ func (p *printer) printRequireOrImportExpr(importRecordIndex uint32, level js_as
 			p.printSpaceBeforeIdentifier()
 			p.print("Promise.resolve()")
 			p.printDotThenPrefix()
-			defer p.printDotThenSuffix()
+			if !hasDynamicImportNamespaceExport {
+				defer p.printDotThenSuffix()
+			}
 
 			// Wrap this with a call to "__toESM()" if this is a CommonJS file
 			if record.Flags.Has(ast.WrapWithToESM) {
 				p.printSpaceBeforeIdentifier()
 				p.printIdentifier(p.renamer.NameForSymbol(p.options.ToESMRef))
 				p.print("(")
-				defer func() {
-					if p.moduleType.IsESM() {
-						p.print(",")
-						p.printSpace()
-						p.print("1")
-					}
-					p.print(")")
-				}()
+				if !hasDynamicImportNamespaceExport {
+					defer func() {
+						if p.moduleType.IsESM() {
+							p.print(",")
+							p.printSpace()
+							p.print("1")
+						}
+						p.print(")")
+					}()
+				}
 			}
 
 			// Potentially substitute our own "__require" stub for "require"
@@ -1527,6 +1532,20 @@ func (p *printer) printRequireOrImportExpr(importRecordIndex uint32, level js_as
 			p.addSourceMapping(closeParenLoc)
 		}
 		p.print(")")
+		if hasDynamicImportNamespaceExport {
+			if p.options.UnsupportedFeatures.Has(compat.DynamicImport) {
+				if record.Flags.Has(ast.WrapWithToESM) {
+					if p.moduleType.IsESM() {
+						p.print(",")
+						p.printSpace()
+						p.print("1")
+					}
+					p.print(")")
+				}
+				p.printDotThenSuffix()
+			}
+			p.printDynamicImportNamespaceExport(record.DynamicImportNamespaceExportAlias)
+		}
 		return
 	}
 
@@ -1638,6 +1657,29 @@ func (p *printer) printDotThenSuffix() {
 	} else {
 		p.print(")")
 	}
+}
+
+func (p *printer) printDynamicImportNamespaceExport(alias string) {
+	p.print(".then(")
+	if p.options.UnsupportedFeatures.Has(compat.Arrow) {
+		p.print("function(ns)")
+		p.printSpace()
+		p.print("{")
+		p.printSpace()
+		p.print("return ns.")
+		p.printIdentifier(alias)
+		p.print(";")
+		p.printSpace()
+		p.print("}")
+	} else {
+		p.print("ns")
+		p.printSpace()
+		p.print("=>")
+		p.printSpace()
+		p.print("ns.")
+		p.printIdentifier(alias)
+	}
+	p.print(")")
 }
 
 func (p *printer) printUndefined(loc logger.Loc, level js_ast.L) {

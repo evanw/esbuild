@@ -310,6 +310,39 @@ export {
 };
 
 ================================================================================
+TestSplittingDynamicAndStaticNamespaceIssue4697
+---------- /out/entry.js ----------
+import {
+  store_exports
+} from "./chunk-ZWZXGC64.js";
+
+// entry.js
+import("./store-LD4LZJ66.js").then(ns => ns.__esbuild_internal_namespace).then((dynamicNs) => console.log(store_exports === dynamicNs));
+
+---------- /out/store-LD4LZJ66.js ----------
+import {
+  count,
+  store_exports
+} from "./chunk-ZWZXGC64.js";
+export {
+  count,
+  store_exports as __esbuild_internal_namespace
+};
+
+---------- /out/chunk-ZWZXGC64.js ----------
+// store.js
+var store_exports = {};
+__export(store_exports, {
+  count: () => count
+});
+var count = 1;
+
+export {
+  count,
+  store_exports
+};
+
+================================================================================
 TestSplittingDynamicCommonJSIntoES6
 ---------- /out/entry.js ----------
 // entry.js
