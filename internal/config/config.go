@@ -405,6 +405,8 @@ type Options struct {
 	ReserveProps   *regexp.Regexp
 	CancelFlag     *CancelFlag
 
+	MangleCacheReservedProps map[string]bool
+
 	// When mangling property names, call this function with a callback and do
 	// the property name mangling inside the callback. The callback takes an
 	// argument which is the mangle cache map to mutate. These callbacks are

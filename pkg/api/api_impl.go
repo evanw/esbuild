@@ -874,6 +874,19 @@ func convertErrorsAndWarningsToInternal(errors []Message, warnings []Message) []
 	return nil
 }
 
+func reservedPropsFromMangleCache(mangleCache map[string]interface{}) map[string]bool {
+	var reserved map[string]bool
+	for name, value := range mangleCache {
+		if value == false {
+			if reserved == nil {
+				reserved = make(map[string]bool)
+			}
+			reserved[name] = true
+		}
+	}
+	return reserved
+}
+
 func cloneMangleCache(log logger.Log, mangleCache map[string]interface{}) map[string]interface{} {
 	if mangleCache == nil {
 		return nil
@@ -1513,6 +1526,7 @@ func rebuildImpl(args rebuildArgs, oldHashes map[string]string) (rebuildState, m
 	}
 
 	// Scan over the bundle
+	args.options.MangleCacheReservedProps = reservedPropsFromMangleCache(args.mangleCache)
 	bundle := bundler.ScanBundle(config.BuildCall, log, realFS, args.caches, args.entryPoints, args.options, timer)
 	watchData = realFS.WatchData()
 	newHashes := make(map[string]string)
@@ -1785,6 +1799,7 @@ func transformImpl(input string, transformOpts TransformOptions) TransformResult
 			SourceFile: transformOpts.Sourcefile,
 		},
 	}
+	options.MangleCacheReservedProps = reservedPropsFromMangleCache(mangleCache)
 	validateKeepNames(log, &options)
 	if options.Stdin.Loader.IsCSS() {
 		options.CSSBanner = transformOpts.Banner
