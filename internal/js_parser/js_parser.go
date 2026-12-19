@@ -450,6 +450,8 @@ type Options struct {
 	reserveProps   *regexp.Regexp
 	dropLabels     []string
 
+	mangleCacheReservedProps map[string]bool
+
 	// This pointer will always be different for each build but the contents
 	// shouldn't ever behave different semantically. We ignore this field for the
 	// equality comparison.
@@ -509,6 +511,8 @@ func OptionsFromConfig(options *config.Options) Options {
 		reserveProps:   options.ReserveProps,
 		dropLabels:     options.DropLabels,
 
+		mangleCacheReservedProps: options.MangleCacheReservedProps,
+
 		optionsThatSupportStructuralEquality: optionsThatSupportStructuralEquality{
 			unsupportedJSFeatures:             options.UnsupportedJSFeatures,
 			unsupportedJSFeatureOverrides:     options.UnsupportedJSFeatureOverrides,
@@ -551,6 +555,15 @@ func (a *Options) Equal(b *Options) bool {
 	// Compare "mangleProps" and "reserveProps"
 	if !isSameRegexp(a.mangleProps, b.mangleProps) || !isSameRegexp(a.reserveProps, b.reserveProps) {
 		return false
+	}
+
+	if len(a.mangleCacheReservedProps) != len(b.mangleCacheReservedProps) {
+		return false
+	}
+	for name := range a.mangleCacheReservedProps {
+		if !b.mangleCacheReservedProps[name] {
+			return false
+		}
 	}
 
 	// Compare "dropLabels"
@@ -2852,7 +2865,8 @@ func (p *parser) isMangledProp(name string) bool {
 	if p.options.mangleProps == nil {
 		return false
 	}
-	if p.options.mangleProps.MatchString(name) && !permanentReservedProps[name] && (p.options.reserveProps == nil || !p.options.reserveProps.MatchString(name)) {
+	if p.options.mangleProps.MatchString(name) && !permanentReservedProps[name] && !p.options.mangleCacheReservedProps[name] &&
+		(p.options.reserveProps == nil || !p.options.reserveProps.MatchString(name)) {
 		return true
 	}
 	reservedProps := p.reservedProps

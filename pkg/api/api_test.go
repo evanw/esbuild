@@ -336,3 +336,32 @@ func TestEngines(t *testing.T) {
 	test.AssertEqualWithDiff(t, checkChromeVersions("9", "99"), "a != null ? a : b;\n")
 	test.AssertEqualWithDiff(t, checkChromeVersions("99", "9"), "a != null ? a : b;\n")
 }
+
+func TestMangleCacheReservedEnumMember(t *testing.T) {
+	const input = "enum token { begin, end, if_ }\nconsole.log(token.if_)\nconsole.log(token.begin)\n"
+	const expected = "console.log(2 /* if_ */);\nconsole.log(0 /* begin */);\n"
+	cache := map[string]interface{}{"if_": false}
+
+	t.Run("build", func(t *testing.T) {
+		result := api.Build(api.BuildOptions{
+			Stdin:       &api.StdinOptions{Contents: input, Loader: api.LoaderTS},
+			MangleProps: "_$",
+			MangleCache: cache,
+			TreeShaking: api.TreeShakingTrue,
+		})
+		if len(result.Errors) != 0 || len(result.OutputFiles) != 1 {
+			t.Fatalf("Unexpected build result: %+v", result)
+		}
+		test.AssertEqualWithDiff(t, string(result.OutputFiles[0].Contents), expected)
+	})
+
+	t.Run("transform", func(t *testing.T) {
+		result := api.Transform(input, api.TransformOptions{
+			Loader:      api.LoaderTS,
+			MangleProps: "_$",
+			MangleCache: cache,
+			TreeShaking: api.TreeShakingTrue,
+		})
+		test.AssertEqualWithDiff(t, string(result.Code), expected)
+	})
+}
