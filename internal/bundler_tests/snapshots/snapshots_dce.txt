@@ -2223,6 +2223,18 @@ onlyKeepThisIdentifier;
 x(/* @__PURE__ */ f("keepThisCall"));
 
 ================================================================================
+TestPackageJsonSideEffectsArrayExportStarChain
+---------- /out.js ----------
+// Users/user/project/node_modules/demo-pkg/name.js
+var getName = () => "app";
+
+// Users/user/project/node_modules/demo-pkg/setup.js
+globalThis.ready = true;
+
+// Users/user/project/src/entry.js
+console.log(getName(), globalThis.ready);
+
+================================================================================
 TestPackageJsonSideEffectsArrayGlob
 ---------- /out.js ----------
 // Users/user/project/node_modules/demo-pkg/keep/this/file.js

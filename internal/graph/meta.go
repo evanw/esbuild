@@ -196,6 +196,10 @@ type ExportData struct {
 	// deferred until import resolution time. That is done using this array.
 	PotentiallyAmbiguousExportStarRefs []ImportData
 
+	// This is an array of intermediate "export * from" statements that
+	// re-exported this symbol before reaching the final declaring file.
+	ReExports []js_ast.Dependency
+
 	Ref ast.Ref
 
 	// This is the file that the named export above came from. This will be

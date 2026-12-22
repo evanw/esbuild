@@ -5007,3 +5007,33 @@ func TestDCEOfSymbolForCall(t *testing.T) {
 		},
 	})
 }
+
+func TestPackageJsonSideEffectsArrayExportStarChain(t *testing.T) {
+	dce_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/Users/user/project/src/entry.js": `
+				import { getName } from "demo-pkg"
+				console.log(getName(), globalThis.ready)
+			`,
+			"/Users/user/project/node_modules/demo-pkg/package.json": `{
+				"type": "module",
+				"sideEffects": ["./setup.js"]
+			}`,
+			"/Users/user/project/node_modules/demo-pkg/index.js": `
+				export * from "./setup.js"
+			`,
+			"/Users/user/project/node_modules/demo-pkg/setup.js": `
+				globalThis.ready = true
+				export * from "./name.js"
+			`,
+			"/Users/user/project/node_modules/demo-pkg/name.js": `
+				export const getName = () => "app"
+			`,
+		},
+		entryPaths: []string{"/Users/user/project/src/entry.js"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			AbsOutputFile: "/out.js",
+		},
+	})
+}
