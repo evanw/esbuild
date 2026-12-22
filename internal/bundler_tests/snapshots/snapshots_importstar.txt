@@ -983,6 +983,37 @@ TestReExportStarExternalES6
 export * from "foo";
 
 ================================================================================
+TestReExportStarExternalES6InsideESMWrapper
+---------- /out.js ----------
+// plugin.js
+var plugin_exports = {};
+__export(plugin_exports, {
+  plugin: () => plugin
+});
+var plugin;
+var init_plugin = __esm({
+  "plugin.js"() {
+    init_index();
+    plugin = "plugin for " + name;
+  }
+});
+
+// index.js
+export * from "node:path";
+var name, load;
+var init_index = __esm({
+  "index.js"() {
+    name = "lib";
+    load = () => Promise.resolve().then(() => (init_plugin(), plugin_exports));
+  }
+});
+init_index();
+export {
+  load,
+  name
+};
+
+================================================================================
 TestReExportStarExternalIIFE
 ---------- /out.js ----------
 var mod = (() => {
