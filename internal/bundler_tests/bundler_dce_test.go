@@ -3951,6 +3951,37 @@ func TestTreeShakingJSWithAssociatedCSSExportStarSideEffectsFalseOnlyJS(t *testi
 	})
 }
 
+func TestTreeShakingJSWithExportStarSideEffectsTwoLevels(t *testing.T) {
+	dce_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/project/package.json": `{
+				"type": "module",
+				"sideEffects": ["./setup.js"]
+			}`,
+			"/project/main.js": `
+				import { getName } from './index.js'
+				console.log(getName(), globalThis.ready)
+			`,
+			"/project/index.js": `
+				export * from './setup.js'
+			`,
+			"/project/setup.js": `
+				globalThis.ready = true
+				export * from './name.js'
+			`,
+			"/project/name.js": `
+				export const getName = () => 'app'
+			`,
+		},
+		entryPaths: []string{"/project/main.js"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			OutputFormat:  config.FormatESModule,
+			AbsOutputFile: "/out.js",
+		},
+	})
+}
+
 func TestTreeShakingJSWithAssociatedCSSUnusedNestedImportSideEffectsFalse(t *testing.T) {
 	dce_suite.expectBundled(t, bundled{
 		files: map[string]string{

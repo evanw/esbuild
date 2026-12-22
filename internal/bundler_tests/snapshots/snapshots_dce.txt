@@ -3147,6 +3147,18 @@ button {
 }
 
 ================================================================================
+TestTreeShakingJSWithExportStarSideEffectsTwoLevels
+---------- /out.js ----------
+// project/name.js
+var getName = () => "app";
+
+// project/setup.js
+globalThis.ready = true;
+
+// project/main.js
+console.log(getName(), globalThis.ready);
+
+================================================================================
 TestTreeShakingLoweredClassStaticField
 ---------- /out/entry.js ----------
 // entry.js
