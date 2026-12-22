@@ -61,6 +61,8 @@ type serverSentEvent struct {
 	data  string
 }
 
+const eventStreamQueueSize = 8
+
 func escapeForHTML(text string) string {
 	text = strings.ReplaceAll(text, "&", "&amp;")
 	text = strings.ReplaceAll(text, "<", "&lt;")
@@ -419,7 +421,7 @@ func (h *apiHandler) serveEventStream(start time.Time, req *http.Request, res ht
 	if flusher, ok := res.(http.Flusher); ok {
 		if closer, ok := res.(http.CloseNotifier); ok {
 			// Add a new stream to the array of active streams
-			stream := make(chan serverSentEvent)
+			stream := make(chan serverSentEvent, eventStreamQueueSize)
 			h.mutex.Lock()
 			h.activeStreams = append(h.activeStreams, stream)
 			h.mutex.Unlock()
@@ -571,8 +573,19 @@ func (h *apiHandler) broadcastBuildResult(result BuildResult, newHashes map[stri
 		json := sb.String()
 
 		// Broadcast the diff to all streams
-		for _, stream := range h.activeStreams {
-			stream <- serverSentEvent{event: "change", data: json}
+		for i := 0; i < len(h.activeStreams); {
+			stream := h.activeStreams[i]
+			select {
+			case stream <- serverSentEvent{event: "change", data: json}:
+				i++
+			default:
+				// Disconnect streams that are too slow to keep up. Otherwise, a
+				// single slow client can block all rebuilds and other requests.
+				close(stream)
+				end := len(h.activeStreams) - 1
+				h.activeStreams[i] = h.activeStreams[end]
+				h.activeStreams = h.activeStreams[:end]
+			}
 		}
 	}
 
