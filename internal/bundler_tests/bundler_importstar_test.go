@@ -1400,6 +1400,33 @@ func TestReExportStarExternalES6(t *testing.T) {
 	})
 }
 
+func TestReExportStarExternalES6InsideESMWrapper(t *testing.T) {
+	importstar_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/index.js": `
+				export * from "node:path"
+				export const name = "lib"
+				export const load = () => import("./plugin.js")
+			`,
+			"/plugin.js": `
+				import { name } from "./index.js"
+				export const plugin = "plugin for " + name
+			`,
+		},
+		entryPaths: []string{"/index.js"},
+		options: config.Options{
+			Mode:          config.ModeBundle,
+			OutputFormat:  config.FormatESModule,
+			AbsOutputFile: "/out.js",
+			ExternalSettings: config.ExternalSettings{
+				PreResolve: config.ExternalMatchers{Exact: map[string]bool{
+					"node:path": true,
+				}},
+			},
+		},
+	})
+}
+
 func TestReExportStarExternalCommonJS(t *testing.T) {
 	importstar_suite.expectBundled(t, bundled{
 		files: map[string]string{

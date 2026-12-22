@@ -4466,6 +4466,11 @@ func (c *linkerContext) convertStmtsForChunk(sourceIndex uint32, stmtList *stmtL
 				continue
 			}
 
+			if shouldExtractESMStmtsForWrap {
+				stmtList.outsideWrapperPrefix = append(stmtList.outsideWrapperPrefix, stmt)
+				continue
+			}
+
 		case *js_ast.SExportFrom:
 			// "export {foo} from 'path'"
 			if c.shouldRemoveImportExportStmt(sourceIndex, stmtList, stmt.Loc, s.NamespaceRef, s.ImportRecordIndex) {
