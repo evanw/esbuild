@@ -173,6 +173,11 @@ type ImportData struct {
 }
 
 type ExportData struct {
+	// These are the intermediate export-star statements that were traversed to
+	// find this export. They must be kept alive when this export is used because
+	// they also evaluate the modules they re-export.
+	ReExports []js_ast.Dependency
+
 	// Export star resolution happens first before import resolution. That means
 	// it cannot yet determine if duplicate names from export star resolution are
 	// ambiguous (point to different symbols) or not (point to the same symbol).

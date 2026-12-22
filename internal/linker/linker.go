@@ -1521,7 +1521,7 @@ func (c *linkerContext) scanImportsAndExports() {
 
 		// Propagate exports for export star statements
 		if len(repr.AST.ExportStarImportRecords) > 0 {
-			c.addExportsForExportStar(repr.Meta.ResolvedExports, sourceIndex, exportStarStack)
+			c.addExportsForExportStar(repr.Meta.ResolvedExports, sourceIndex, exportStarStack, nil)
 		}
 
 		// Also add a special export so import stars can bind to it. This must be
@@ -2277,6 +2277,10 @@ func (c *linkerContext) createExportsForFile(sourceIndex uint32) {
 	nsExportSymbolUses := make(map[ast.Ref]js_ast.SymbolUse)
 	for _, alias := range repr.Meta.SortedAndFilteredExportAliases {
 		export := repr.Meta.ResolvedExports[alias]
+		nsExportDependencies = append(nsExportDependencies, export.ReExports...)
+		for _, ambiguousExport := range export.PotentiallyAmbiguousExportStarRefs {
+			nsExportDependencies = append(nsExportDependencies, ambiguousExport.ReExports...)
+		}
 
 		// If this is an export of an import, reference the symbol that the import
 		// was eventually resolved to. We need to do this because imports have
@@ -2657,7 +2661,7 @@ loop:
 		c.cycleDetector = append(c.cycleDetector, tracker)
 
 		// Resolve the import by one step
-		nextTracker, status, potentiallyAmbiguousExportStarRefs := c.advanceImportTracker(tracker)
+		nextTracker, status, potentiallyAmbiguousExportStarRefs, exportStarReExports := c.advanceImportTracker(tracker)
 		switch status {
 		case importCommonJS, importCommonJSWithoutExports, importExternal, importDisabled:
 			if status == importExternal && c.options.OutputFormat.KeepESMImportExportSyntax() {
@@ -2784,9 +2788,13 @@ loop:
 			result = matchImportResult{kind: matchImportProbablyTypeScriptType}
 
 		case importFound:
+			reExports = append(reExports, exportStarReExports...)
+
 			// If there are multiple ambiguous results due to use of "export * from"
 			// statements, trace them all to see if they point to different things.
 			for _, ambiguousTracker := range potentiallyAmbiguousExportStarRefs {
+				reExports = append(reExports, ambiguousTracker.ReExports...)
+
 				// If this is a re-export of another import, follow the import
 				if _, ok := c.graph.Files[ambiguousTracker.SourceIndex].InputFile.Repr.(*graph.JSRepr).AST.NamedImports[ambiguousTracker.Ref]; ok {
 					// Save and restore the cycle detector to avoid mixing information
@@ -2971,6 +2979,7 @@ func (c *linkerContext) addExportsForExportStar(
 	resolvedExports map[string]graph.ExportData,
 	sourceIndex uint32,
 	sourceIndexStack []uint32,
+	reExports []js_ast.Dependency,
 ) {
 	// Avoid infinite loops due to cycles in the export star graph
 	for _, prevSourceIndex := range sourceIndexStack {
@@ -2980,6 +2989,12 @@ func (c *linkerContext) addExportsForExportStar(
 	}
 	sourceIndexStack = append(sourceIndexStack, sourceIndex)
 	repr := c.graph.Files[sourceIndex].InputFile.Repr.(*graph.JSRepr)
+	partIndexByImportRecord := make(map[uint32]uint32)
+	for partIndex, part := range repr.AST.Parts {
+		for _, importRecordIndex := range part.ImportRecordIndices {
+			partIndexByImportRecord[importRecordIndex] = uint32(partIndex)
+		}
+	}
 
 	for _, importRecordIndex := range repr.AST.ExportStarImportRecords {
 		record := &repr.AST.ImportRecords[importRecordIndex]
@@ -2988,6 +3003,15 @@ func (c *linkerContext) addExportsForExportStar(
 			continue
 		}
 		otherSourceIndex := record.SourceIndex.GetIndex()
+		exportStarPartIndex, ok := partIndexByImportRecord[importRecordIndex]
+		if !ok {
+			panic("Internal error")
+		}
+		nextReExports := append([]js_ast.Dependency{}, reExports...)
+		nextReExports = append(nextReExports, js_ast.Dependency{
+			SourceIndex: sourceIndex,
+			PartIndex:   exportStarPartIndex,
+		})
 
 		// Export stars from a CommonJS module don't work because they can't be
 		// statically discovered. Just silently ignore them in this case.
@@ -3024,6 +3048,7 @@ func (c *linkerContext) addExportsForExportStar(
 					Ref:         name.Ref,
 					SourceIndex: otherSourceIndex,
 					NameLoc:     name.AliasLoc,
+					ReExports:   nextReExports,
 				}
 
 				// Make sure the symbol is marked as imported so that code splitting
@@ -3039,13 +3064,14 @@ func (c *linkerContext) addExportsForExportStar(
 						SourceIndex: otherSourceIndex,
 						Ref:         name.Ref,
 						NameLoc:     name.AliasLoc,
+						ReExports:   nextReExports,
 					})
 				resolvedExports[alias] = existing
 			}
 		}
 
 		// Search further through this file's export stars
-		c.addExportsForExportStar(resolvedExports, otherSourceIndex, sourceIndexStack)
+		c.addExportsForExportStar(resolvedExports, otherSourceIndex, sourceIndexStack, nextReExports)
 	}
 }
 
@@ -3084,7 +3110,7 @@ const (
 	importProbablyTypeScriptType
 )
 
-func (c *linkerContext) advanceImportTracker(tracker importTracker) (importTracker, importStatus, []graph.ImportData) {
+func (c *linkerContext) advanceImportTracker(tracker importTracker) (importTracker, importStatus, []graph.ImportData, []js_ast.Dependency) {
 	file := &c.graph.Files[tracker.sourceIndex]
 	repr := file.InputFile.Repr.(*graph.JSRepr)
 	namedImport := repr.AST.NamedImports[tracker.importRef]
@@ -3092,7 +3118,7 @@ func (c *linkerContext) advanceImportTracker(tracker importTracker) (importTrack
 	// Is this an external file?
 	record := &repr.AST.ImportRecords[namedImport.ImportRecordIndex]
 	if !record.SourceIndex.IsValid() {
-		return importTracker{}, importExternal, nil
+		return importTracker{}, importExternal, nil, nil
 	}
 
 	// Is this a named import of a file without any exports?
@@ -3104,12 +3130,12 @@ func (c *linkerContext) advanceImportTracker(tracker importTracker) (importTrack
 		// ESM exports
 		!otherRepr.AST.UsesExportsRef && !otherRepr.AST.UsesModuleRef {
 		// Just warn about it and replace the import with "undefined"
-		return importTracker{sourceIndex: otherSourceIndex, importRef: ast.InvalidRef}, importCommonJSWithoutExports, nil
+		return importTracker{sourceIndex: otherSourceIndex, importRef: ast.InvalidRef}, importCommonJSWithoutExports, nil, nil
 	}
 
 	// Is this a CommonJS file?
 	if otherRepr.AST.ExportsKind == js_ast.ExportsCommonJS {
-		return importTracker{sourceIndex: otherSourceIndex, importRef: ast.InvalidRef}, importCommonJS, nil
+		return importTracker{sourceIndex: otherSourceIndex, importRef: ast.InvalidRef}, importCommonJS, nil, nil
 	}
 
 	// Match this import star with an export star from the imported file
@@ -3119,7 +3145,7 @@ func (c *linkerContext) advanceImportTracker(tracker importTracker) (importTrack
 			sourceIndex: matchingExport.SourceIndex,
 			importRef:   matchingExport.Ref,
 			nameLoc:     matchingExport.NameLoc,
-		}, importFound, matchingExport.PotentiallyAmbiguousExportStarRefs
+		}, importFound, matchingExport.PotentiallyAmbiguousExportStarRefs, matchingExport.ReExports
 	}
 
 	// Match this import up with an export from the imported file
@@ -3129,20 +3155,20 @@ func (c *linkerContext) advanceImportTracker(tracker importTracker) (importTrack
 			sourceIndex: matchingExport.SourceIndex,
 			importRef:   matchingExport.Ref,
 			nameLoc:     matchingExport.NameLoc,
-		}, importFound, matchingExport.PotentiallyAmbiguousExportStarRefs
+		}, importFound, matchingExport.PotentiallyAmbiguousExportStarRefs, matchingExport.ReExports
 	}
 
 	// Is this a file with dynamic exports?
 	if otherRepr.AST.ExportsKind == js_ast.ExportsESMWithDynamicFallback {
-		return importTracker{sourceIndex: otherSourceIndex, importRef: otherRepr.AST.ExportsRef}, importDynamicFallback, nil
+		return importTracker{sourceIndex: otherSourceIndex, importRef: otherRepr.AST.ExportsRef}, importDynamicFallback, nil, nil
 	}
 
 	// Missing re-exports in TypeScript files are indistinguishable from types
 	if file.InputFile.Loader.IsTypeScript() && namedImport.IsExported {
-		return importTracker{}, importProbablyTypeScriptType, nil
+		return importTracker{}, importProbablyTypeScriptType, nil, nil
 	}
 
-	return importTracker{sourceIndex: otherSourceIndex}, importNoMatch, nil
+	return importTracker{sourceIndex: otherSourceIndex}, importNoMatch, nil, nil
 }
 
 func (c *linkerContext) treeShakingAndCodeSplitting() {
