@@ -252,6 +252,121 @@ func TestLowerAsyncFunctions(t *testing.T) {
   console.log(a, b);
 });
 `)
+
+	// Async arrows that do not use "this" should still pass "null" (#4142)
+	expectPrintedTarget(t, 2016, "async () => { console.log(1) }", `() => __async(null, null, function* () {
+  console.log(1);
+});
+`)
+	expectPrintedTarget(t, 2016, "class Foo { foo() { return async () => this.bar } }", `class Foo {
+  foo() {
+    return () => __async(this, null, function* () {
+      return this.bar;
+    });
+  }
+}
+`)
+
+	// Lowered "super" property access uses "this", so the async arrow must not
+	// receive "null" (#4708). Nested arrows share the enclosing "this".
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => super.foo } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      return __superGet(Foo.prototype, this, "foo");
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => super[key] } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      return __superGet(Foo.prototype, this, key);
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => { super.foo = 1 } } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      __superSet(Foo.prototype, this, "foo", 1);
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => super.foo() } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      return __superGet(Foo.prototype, this, "foo").call(this);
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => super.foo++ } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      return __superWrapper(Foo.prototype, this, "foo")._++;
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => () => super.foo() } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      return () => __superGet(Foo.prototype, this, "foo").call(this);
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => async () => super.foo() } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      return () => __async(this, null, function* () {
+        return __superGet(Foo.prototype, this, "foo").call(this);
+      });
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { static foo() { return async () => super.foo() } }", `class Foo extends Bar {
+  static foo() {
+    return () => __async(this, null, function* () {
+      return __superGet(Foo, this, "foo").call(this);
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => super.foo?.() } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      var _a;
+      return (_a = __superGet(Foo.prototype, this, "foo")) == null ? void 0 : _a.call(this);
+    });
+  }
+}
+`)
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => super.foo`x` } }", "class Foo extends Bar {\n  foo() {\n    return () => __async(this, null, function* () {\n      return __superGet(Foo.prototype, this, \"foo\").bind(this)`x`;\n    });\n  }\n}\n")
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => { [super.foo] = [1] } } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(this, null, function* () {
+      [__superWrapper(Foo.prototype, this, "foo")._] = [1];
+    });
+  }
+}
+`)
+	// "super" in a nested class belongs to that class, so the outer async arrow
+	// still does not need "this"
+	expectPrintedTarget(t, 2016, "class Foo extends Bar { foo() { return async () => { class Baz extends Bar { bar() { return super.bar() } } } } }", `class Foo extends Bar {
+  foo() {
+    return () => __async(null, null, function* () {
+      class Baz extends Bar {
+        bar() {
+          return super.bar();
+        }
+      }
+    });
+  }
+}
+`)
 }
 
 func TestLowerClassSideEffectOrder(t *testing.T) {
