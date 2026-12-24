@@ -256,17 +256,26 @@ func (p *parser) shouldLowerSuperPropertyAccess(expr js_ast.Expr) bool {
 	return false
 }
 
+// Returns the receiver for a lowered "super" property access. When that
+// receiver is "this", record the usage so lowered async arrow functions pass
+// the real "this" value through "__async" instead of "null".
+func (p *parser) lowerSuperReceiver(loc logger.Loc) js_ast.Expr {
+	// Handle "this" in lowered static class field initializers
+	if p.fnOnlyDataVisit.shouldReplaceThisWithInnerClassNameRef {
+		ref := *p.fnOnlyDataVisit.innerClassNameRef
+		p.recordUsage(ref)
+		return js_ast.Expr{Loc: loc, Data: &js_ast.EIdentifier{Ref: ref}}
+	}
+
+	p.fnOnlyDataVisit.hasThisUsage = true
+	return js_ast.Expr{Loc: loc, Data: js_ast.EThisShared}
+}
+
 func (p *parser) callSuperPropertyWrapper(loc logger.Loc, key js_ast.Expr) js_ast.Expr {
 	ref := *p.fnOnlyDataVisit.innerClassNameRef
 	p.recordUsage(ref)
 	class := js_ast.Expr{Loc: loc, Data: &js_ast.EIdentifier{Ref: ref}}
-	this := js_ast.Expr{Loc: loc, Data: js_ast.EThisShared}
-
-	// Handle "this" in lowered static class field initializers
-	if p.fnOnlyDataVisit.shouldReplaceThisWithInnerClassNameRef {
-		p.recordUsage(ref)
-		this.Data = &js_ast.EIdentifier{Ref: ref}
-	}
+	this := p.lowerSuperReceiver(loc)
 
 	if !p.fnOnlyDataVisit.isInStaticClassContext {
 		// "super.foo" => "__superWrapper(Class.prototype, this, 'foo')._"
@@ -285,13 +294,7 @@ func (p *parser) lowerSuperPropertyGet(loc logger.Loc, key js_ast.Expr) js_ast.E
 	ref := *p.fnOnlyDataVisit.innerClassNameRef
 	p.recordUsage(ref)
 	class := js_ast.Expr{Loc: loc, Data: &js_ast.EIdentifier{Ref: ref}}
-	this := js_ast.Expr{Loc: loc, Data: js_ast.EThisShared}
-
-	// Handle "this" in lowered static class field initializers
-	if p.fnOnlyDataVisit.shouldReplaceThisWithInnerClassNameRef {
-		p.recordUsage(ref)
-		this.Data = &js_ast.EIdentifier{Ref: ref}
-	}
+	this := p.lowerSuperReceiver(loc)
 
 	if !p.fnOnlyDataVisit.isInStaticClassContext {
 		// "super.foo" => "__superGet(Class.prototype, this, 'foo')"
@@ -312,13 +315,7 @@ func (p *parser) lowerSuperPropertySet(loc logger.Loc, key js_ast.Expr, value js
 	ref := *p.fnOnlyDataVisit.innerClassNameRef
 	p.recordUsage(ref)
 	class := js_ast.Expr{Loc: loc, Data: &js_ast.EIdentifier{Ref: ref}}
-	this := js_ast.Expr{Loc: loc, Data: js_ast.EThisShared}
-
-	// Handle "this" in lowered static class field initializers
-	if p.fnOnlyDataVisit.shouldReplaceThisWithInnerClassNameRef {
-		p.recordUsage(ref)
-		this.Data = &js_ast.EIdentifier{Ref: ref}
-	}
+	this := p.lowerSuperReceiver(loc)
 
 	if !p.fnOnlyDataVisit.isInStaticClassContext {
 		// "super.foo = bar" => "__superSet(Class.prototype, this, 'foo', bar)"
@@ -374,6 +371,10 @@ func (p *parser) maybeLowerSuperPropertyGetInsideCall(call *js_ast.ECall) {
 		NameLoc: key.Loc,
 		Name:    "call",
 	}
+	// Super calls always use "this" as the receiver, including in lowered
+	// static class field initializers where the "super" lookup itself uses
+	// the class name instead of "this".
+	p.fnOnlyDataVisit.hasThisUsage = true
 	thisExpr := js_ast.Expr{Loc: call.Target.Loc, Data: js_ast.EThisShared}
 	call.Args = append([]js_ast.Expr{thisExpr}, call.Args...)
 }

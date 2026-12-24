@@ -613,6 +613,7 @@ flatten:
 					//
 					//   (_a = super.foo) == null ? void 0 : _a.call(this)
 					//
+					p.fnOnlyDataVisit.hasThisUsage = true
 					thisArg = js_ast.Expr{Loc: loc, Data: js_ast.EThisShared}
 				} else {
 					targetFunc, wrapFunc := p.captureValueWithPossibleSideEffects(loc, 2, e.Target, valueDefinitelyNotMutated)
@@ -633,6 +634,7 @@ flatten:
 					}
 
 					// See the comment above about a similar special case for EDot
+					p.fnOnlyDataVisit.hasThisUsage = true
 					thisArg = js_ast.Expr{Loc: loc, Data: js_ast.EThisShared}
 				} else {
 					targetFunc, wrapFunc := p.captureValueWithPossibleSideEffects(loc, 2, e.Target, valueDefinitelyNotMutated)

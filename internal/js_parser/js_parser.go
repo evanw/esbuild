@@ -737,7 +737,9 @@ type fnOnlyDataVisit struct {
 	// has been shadowed and is now inaccessible.
 	isThisNested bool
 
-	// If true, "this" is used in current function scope.
+	// If true, "this" is used in current function scope. Nested arrow functions
+	// share this state with the enclosing function. Lowered "super" property
+	// accesses also set this because they emit expressions that reference "this".
 	hasThisUsage bool
 
 	// Do not warn about "this" being undefined for code that the TypeScript
@@ -14358,6 +14360,7 @@ func (p *parser) visitExprInOut(expr js_ast.Expr, in exprIn) (js_ast.Expr, exprO
 			key := js_ast.Expr{Loc: e.NameLoc, Data: &js_ast.EString{Value: helpers.StringToUTF16(e.Name)}}
 			value := p.lowerSuperPropertyGet(expr.Loc, key)
 			if isTemplateTag {
+				p.fnOnlyDataVisit.hasThisUsage = true
 				value.Data = &js_ast.ECall{
 					Target: js_ast.Expr{Loc: value.Loc, Data: &js_ast.EDot{
 						Target:  value,
@@ -14531,6 +14534,7 @@ func (p *parser) visitExprInOut(expr js_ast.Expr, in exprIn) (js_ast.Expr, exprO
 			// "super[foo]" => "__superGet(foo)"
 			value := p.lowerSuperPropertyGet(expr.Loc, e.Index)
 			if isTemplateTag {
+				p.fnOnlyDataVisit.hasThisUsage = true
 				value.Data = &js_ast.ECall{
 					Target: js_ast.Expr{Loc: value.Loc, Data: &js_ast.EDot{
 						Target:  value,
