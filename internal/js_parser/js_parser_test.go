@@ -3726,6 +3726,12 @@ func TestMangleAddEmptyString(t *testing.T) {
 	expectPrintedNormalAndMangle(t, "a = [1, , 2] + ''", "a = [1, , 2] + \"\";\n", "a = [1, , 2] + \"\";\n") // Note: Prototype hazards
 	expectPrintedNormalAndMangle(t, "a = [1, , ,] + ''", "a = [1, , ,] + \"\";\n", "a = [1, , ,] + \"\";\n") // Note: Prototype hazards
 
+	// Array-to-string conversion must preserve UTF-16 code units, including unpaired surrogates.
+	expectPrintedNormalAndMangle(t, "a = '' + ['\\uD83D']", "a = \"\\uD83D\";\n", "a = \"\\uD83D\";\n")
+	expectPrintedNormalAndMangle(t, "a = ['\\uDE00'] + ''", "a = \"\\uDE00\";\n", "a = \"\\uDE00\";\n")
+	expectPrintedNormalAndMangle(t, "a = [1, '\\uD83D', null, '\\uDE00', true] + ''", "a = \"1,\\uD83D,,\\uDE00,true\";\n", "a = \"1,\\uD83D,,\\uDE00,true\";\n")
+	expectPrintedNormalAndMangle(t, "a = '' + ['\\uD83D\\uDE00', '\\uFFFD']", "a = \"😀,�\";\n", "a = \"😀,�\";\n")
+
 	expectPrintedNormalAndMangle(t, "a = {} + 0", "a = \"[object Object]0\";\n", "a = \"[object Object]0\";\n")
 	expectPrintedNormalAndMangle(t, "a = 0 + {}", "a = \"0[object Object]\";\n", "a = \"0[object Object]\";\n")
 	expectPrintedNormalAndMangle(t, "a = {} + b", "a = {} + b;\n", "a = {} + b;\n")
