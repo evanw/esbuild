@@ -32,6 +32,7 @@ const features: Record<string, JSFeature> = {
   'destructuring, parameters': 'Destructuring',
   'for..of loops': 'ForOf',
   'function "name" property: isn\'t writable, is configurable': 'FunctionNameConfigurable',
+  'function "name" property: object methods (function)': 'FunctionNameInference',
   'generators': 'Generator',
   'let': 'ConstAndLet',
   'new.target': 'NewTarget',

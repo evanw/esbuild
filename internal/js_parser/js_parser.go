@@ -9006,7 +9006,12 @@ func (p *parser) visitStmts(stmts []js_ast.Stmt, kind stmtsKind) []js_ast.Stmt {
 			// or async functions, since this is a backwards-compatibility hack from
 			// Annex B of the JavaScript standard.
 			if !p.currentScope.Kind.StopsHoisting() && p.symbols[int(s.Fn.Name.Ref.InnerIndex)].Kind == ast.SymbolHoistedFunction {
+				count := len(before)
 				before = p.visitAndAppendStmt(before, stmt)
+				if p.options.keepNames && !p.currentScope.ContainsDirectEval && len(before) > count {
+					before = before[:len(before)-1]
+					p.ignoreUsage(p.runtimeImports["__name"].Ref)
+				}
 				continue
 			}
 
@@ -9083,6 +9088,15 @@ func (p *parser) visitStmts(stmts []js_ast.Stmt, kind stmtsKind) []js_ast.Stmt {
 			// The last function statement for a given symbol wins
 			s.Fn.Name = nil
 			letDecls[index].ValueOrNil = js_ast.Expr{Loc: stmt.Loc, Data: &js_ast.EFunction{Fn: s.Fn}}
+		}
+
+		if p.options.keepNames {
+			isControlFlowDead := p.isControlFlowDead
+			p.isControlFlowDead = oldIsControlFlowDead
+			for i, decl := range letDecls {
+				letDecls[i].ValueOrNil = p.keepExprSymbolName(decl.ValueOrNil, p.symbols[decl.Binding.Data.(*js_ast.BIdentifier).Ref.InnerIndex].OriginalName)
+			}
+			p.isControlFlowDead = isControlFlowDead
 		}
 
 		// Reuse memory from "before"
@@ -10370,10 +10384,26 @@ func (p *parser) mangleIf(stmts []js_ast.Stmt, loc logger.Loc, s *js_ast.SIf) []
 	return append(stmts, js_ast.Stmt{Loc: loc, Data: s})
 }
 
+func isAnonymousFunction(value js_ast.Expr) bool {
+	switch e := value.Data.(type) {
+	case *js_ast.EArrow:
+		return true
+	case *js_ast.EFunction:
+		return e.Fn.Name == nil
+	}
+	return false
+}
+
 func (p *parser) keepExprSymbolName(value js_ast.Expr, name string) js_ast.Expr {
-	value = p.callRuntime(value.Loc, "__name", []js_ast.Expr{value,
-		{Loc: value.Loc, Data: &js_ast.EString{Value: helpers.StringToUTF16(name)}},
-	})
+	key := js_ast.Expr{Loc: value.Loc, Data: &js_ast.EString{Value: helpers.StringToUTF16(name)}}
+	if name != "__proto__" && isAnonymousFunction(value) && !p.options.unsupportedJSFeatures.Has(compat.FunctionNameInference) {
+		value = p.callRuntime(value.Loc, "__named", []js_ast.Expr{{Loc: value.Loc, Data: &js_ast.EObject{
+			Properties:   []js_ast.Property{{Kind: js_ast.PropertyField, Loc: value.Loc, Key: key, ValueOrNil: value}},
+			IsSingleLine: true,
+		}}})
+	} else {
+		value = p.callRuntime(value.Loc, "__name", []js_ast.Expr{value, key})
+	}
 
 	// Make sure tree shaking removes this if the function is never used
 	value.Data.(*js_ast.ECall).CanBeUnwrappedIfUnused = true

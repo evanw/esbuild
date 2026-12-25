@@ -88,6 +88,7 @@ const (
 	ForOf
 	FromBase64
 	FunctionNameConfigurable
+	FunctionNameInference
 	FunctionOrClassPropertyAccess
 	Generator
 	Hashbang
@@ -152,6 +153,7 @@ var StringToJSFeature = map[string]JSFeature{
 	"for-of":                            ForOf,
 	"from-base64":                       FromBase64,
 	"function-name-configurable":        FunctionNameConfigurable,
+	"function-name-inference":           FunctionNameInference,
 	"function-or-class-property-access": FunctionOrClassPropertyAccess,
 	"generator":                         Generator,
 	"hashbang":                          Hashbang,
@@ -553,6 +555,20 @@ var jsTable = map[JSFeature]map[Engine][]versionRange{
 		Node:    {{start: v{4, 0, 0}}},
 		Opera:   {{start: v{30, 0, 0}}},
 		Rhino:   {{start: v{1, 7, 15}}},
+		Safari:  {{start: v{10, 0, 0}}},
+	},
+	FunctionNameInference: {
+		// Note: The latest version of "IE" failed this test: function "name" property: object methods (function)
+		Chrome:  {{start: v{51, 0, 0}}},
+		Deno:    {{start: v{1, 0, 0}}},
+		Edge:    {{start: v{13, 0, 0}}},
+		ES:      {{start: v{2015, 0, 0}}},
+		Firefox: {{start: v{53, 0, 0}}},
+		Hermes:  {{start: v{0, 7, 0}}},
+		IOS:     {{start: v{10, 0, 0}}},
+		Node:    {{start: v{6, 5, 0}}},
+		Opera:   {{start: v{38, 0, 0}}},
+		Rhino:   {{start: v{1, 9, 0}}},
 		Safari:  {{start: v{10, 0, 0}}},
 	},
 	FunctionOrClassPropertyAccess: {

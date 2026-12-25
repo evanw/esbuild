@@ -55,6 +55,7 @@ export const jsFeatures = {
   ForOf: true,
   FromBase64: true,
   FunctionNameConfigurable: true,
+  FunctionNameInference: true,
   FunctionOrClassPropertyAccess: true,
   Generator: true,
   Hashbang: true,
@@ -357,6 +358,7 @@ import('./compat-table').then(compatTable => {
   js.DynamicImport.ES = { 2015: { force: true } }
   js.ForOf.ES = { 2015: { force: true } }
   js.FunctionNameConfigurable.ES = { 2015: { force: true } }
+  js.FunctionNameInference.ES = { 2015: { force: true } }
   js.Generator.ES = { 2015: { force: true } }
   js.NewTarget.ES = { 2015: { force: true } }
   js.ObjectExtensions.ES = { 2015: { force: true } }
