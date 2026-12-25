@@ -113,6 +113,7 @@ func Source(unsupportedJSFeatures compat.JSFeature) logger.Source {
 
 		// Update the "name" property on the function or class for "--keep-names"
 		export var __name = (target, value) => __defProp(target, 'name', { value, configurable: true })
+		export var __named = object => { for (var key in object) return object[key] }
 
 		// This fallback "require" function exists so that "typeof require" can
 		// naturally be "function" even in non-CommonJS environments since esbuild

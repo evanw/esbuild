@@ -5828,6 +5828,19 @@ func TestKeepNamesAllForms(t *testing.T) {
 				function foo({ fn = function() {} }) {}
 				[fn = function() {}] = [];
 				({ fn = function() {} } = {});
+
+				// Arrow functions
+				var arrow = () => {};
+
+				// Named function expressions
+				var named = function inner() {};
+
+				// Block-level functions
+				{ function block() {} }
+				{ function evalBlock() {} eval('') }
+
+				// Object literals can't set this name
+				var __proto__ = function() {};
 			`,
 			"/do-not-keep.js": `
 				// Class methods
@@ -5870,6 +5883,25 @@ func TestKeepNamesAllForms(t *testing.T) {
 			Mode:         config.ModePassThrough,
 			AbsOutputDir: "/out",
 			KeepNames:    true,
+		},
+	})
+}
+
+func TestKeepNamesNoFunctionNameInference(t *testing.T) {
+	default_suite.expectBundled(t, bundled{
+		files: map[string]string{
+			"/entry.js": `
+				var fn = function() {};
+				var arrow = () => {};
+				{ function block() {} }
+			`,
+		},
+		entryPaths: []string{"/entry.js"},
+		options: config.Options{
+			Mode:                  config.ModePassThrough,
+			AbsOutputFile:         "/out.js",
+			KeepNames:             true,
+			UnsupportedJSFeatures: compat.FunctionNameInference,
 		},
 	})
 }
