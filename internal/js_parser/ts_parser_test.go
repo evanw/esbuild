@@ -1738,8 +1738,11 @@ func TestTSEnumConstantFolding(t *testing.T) {
 
 			pow0 = 2.25 ** 3,
 			pow1 = 2.25 ** -3,
+			next,
 			pow2 = (-2.25) ** 3,
 			pow3 = (-2.25) ** -3,
+			pow4 = 1 ** NaN,
+			pow5 = 1 ** Infinity,
 		}
 	`, `var Foo = /* @__PURE__ */ ((Foo) => {
   Foo[Foo["add"] = 3] = "add";
@@ -1762,9 +1765,12 @@ func TestTSEnumConstantFolding(t *testing.T) {
   Foo[Foo["fmod2"] = -0.625] = "fmod2";
   Foo[Foo["fmod3"] = -0.625] = "fmod3";
   Foo[Foo["pow0"] = 11.390625] = "pow0";
-  Foo[Foo["pow1"] = 0.0877914951989026] = "pow1";
+  Foo[Foo["pow1"] = 2.25 ** -3] = "pow1";
+  Foo[Foo["next"] = Foo["pow1"] + 1] = "next";
   Foo[Foo["pow2"] = -11.390625] = "pow2";
-  Foo[Foo["pow3"] = -0.0877914951989026] = "pow3";
+  Foo[Foo["pow3"] = (-2.25) ** -3] = "pow3";
+  Foo[Foo["pow4"] = NaN] = "pow4";
+  Foo[Foo["pow5"] = NaN] = "pow5";
   return Foo;
 })(Foo || {});
 `)

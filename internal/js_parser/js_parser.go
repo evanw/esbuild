@@ -376,6 +376,7 @@ type parser struct {
 	// number-to-string conversions since ours might differ from how JavaScript
 	// would do it, which would be a correctness issue.
 	shouldFoldTypeScriptConstantExpressions bool
+	unfoldedPowerCount                      uint32
 
 	allowIn                     bool
 	hasTopLevelReturn           bool
@@ -11444,6 +11445,7 @@ func (p *parser) visitAndAppendStmt(stmts []js_ast.Stmt, stmt js_ast.Stmt) []js_
 		// previous value if the previous value is numeric. Otherwise values
 		// without initializers are initialized to undefined.
 		nextNumericValue := float64(0)
+		incrementAtRunTime := false
 		hasNumericValue := true
 		valueExprs := []js_ast.Expr{}
 		allValuesArePure := true
@@ -11458,13 +11460,15 @@ func (p *parser) visitAndAppendStmt(stmts []js_ast.Stmt, stmt js_ast.Stmt) []js_
 		p.shouldFoldTypeScriptConstantExpressions = true
 
 		// Create an assignment for each enum value
-		for _, value := range s.Values {
+		for i, value := range s.Values {
 			name := helpers.UTF16ToString(value.Name)
 			var assignTarget js_ast.Expr
 			hasStringValue := false
 
 			if value.ValueOrNil.Data != nil {
+				before := p.unfoldedPowerCount
 				value.ValueOrNil = p.visitExpr(value.ValueOrNil)
+				incrementAtRunTime = false
 				hasNumericValue = false
 
 				// "See through" any wrapped comments
@@ -11496,9 +11500,8 @@ func (p *parser) visitAndAppendStmt(stmts []js_ast.Stmt, stmt js_ast.Stmt) []js_
 					hasStringValue = true
 
 				default:
-					if js_ast.KnownPrimitiveType(underlyingValue.Data) == js_ast.PrimitiveString {
-						hasStringValue = true
-					}
+					hasStringValue = js_ast.KnownPrimitiveType(underlyingValue.Data) == js_ast.PrimitiveString
+					incrementAtRunTime = !hasStringValue && before != p.unfoldedPowerCount
 					if !p.astHelpers.ExprCanBeRemovedIfUnused(underlyingValue) {
 						allValuesArePure = false
 					}
@@ -11513,6 +11516,18 @@ func (p *parser) visitAndAppendStmt(stmts []js_ast.Stmt, stmt js_ast.Stmt) []js_
 				p.refToTSNamespaceMemberData[value.Ref] = member.Data
 				value.ValueOrNil = js_ast.Expr{Loc: value.Loc, Data: &js_ast.ENumber{Value: nextNumericValue}}
 				nextNumericValue++
+			} else if incrementAtRunTime {
+				// An inexact power must be evaluated at run time, so increment
+				// the previous enum member at run time too.
+				value.ValueOrNil = js_ast.Expr{Loc: value.Loc, Data: &js_ast.EBinary{
+					Op: js_ast.BinOpAdd,
+					Left: js_ast.Expr{Loc: value.Loc, Data: &js_ast.EIndex{
+						Target: js_ast.Expr{Loc: value.Loc, Data: &js_ast.EIdentifier{Ref: s.Arg}},
+						Index:  js_ast.Expr{Loc: value.Loc, Data: &js_ast.EString{Value: s.Values[i-1].Name}},
+					}},
+					Right: js_ast.Expr{Loc: value.Loc, Data: &js_ast.ENumber{Value: 1}},
+				}}
+				p.recordUsage(s.Arg)
 			} else {
 				value.ValueOrNil = js_ast.Expr{Loc: value.Loc, Data: js_ast.EUndefinedShared}
 			}
@@ -16144,6 +16159,9 @@ func (v *binaryExprVisitor) visitRightAndFinish(p *parser) js_ast.Expr {
 	if p.shouldFoldTypeScriptConstantExpressions || (p.options.minifySyntax && js_ast.ShouldFoldBinaryOperatorWhenMinifying(e)) {
 		if result := js_ast.FoldBinaryOperator(v.loc, e); result.Data != nil {
 			return result
+		}
+		if js_ast.IsNumericPower(e) {
+			p.unfoldedPowerCount++
 		}
 	}
 

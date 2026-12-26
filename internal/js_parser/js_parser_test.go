@@ -4925,6 +4925,14 @@ func TestMangleUnaryConstantFolding(t *testing.T) {
 }
 
 func TestMangleBinaryConstantFolding(t *testing.T) {
+	// https://github.com/evanw/esbuild/issues/4714
+	expectPrintedMangle(t, "const growth = 1.01 ** 3", "const growth = 1.01 ** 3;\n")
+	expectPrintedMangle(t, "let a = 1 ** NaN", "let a = NaN;\n")
+	expectPrintedMangle(t, "const a = NaN ** 0", "const a = 1;\n")
+	expectPrintedMangle(t, "const a = 1 ** Infinity, b = 1 ** -Infinity", "const a = NaN, b = NaN;\n")
+	expectPrintedMangle(t, "const a = (-1) ** Infinity, b = (-1) ** -Infinity", "const a = NaN, b = NaN;\n")
+	expectPrintedMangle(t, "const a = 2 ** -3, b = (-0) ** 3", "const a = 0.125, b = -0;\n")
+
 	expectPrintedNormalAndMangle(t, "x = 3 + 6", "x = 3 + 6;\n", "x = 9;\n")
 	expectPrintedNormalAndMangle(t, "x = 3 - 6", "x = 3 - 6;\n", "x = -3;\n")
 	expectPrintedNormalAndMangle(t, "x = 3 * 6", "x = 3 * 6;\n", "x = 18;\n")
