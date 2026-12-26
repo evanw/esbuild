@@ -1081,6 +1081,14 @@ func extractNumericValue(data E) (float64, bool) {
 	return 0, false
 }
 
+func IsNumericPower(e *EBinary) bool {
+	if e.Op == BinOpPow {
+		_, _, ok := extractNumericValues(e.Left, e.Right)
+		return ok
+	}
+	return false
+}
+
 func extractNumericValues(left Expr, right Expr) (float64, float64, bool) {
 	if a, ok := extractNumericValue(left.Data); ok {
 		if b, ok := extractNumericValue(right.Data); ok {
@@ -1230,6 +1238,33 @@ func ShouldFoldBinaryOperatorWhenMinifying(binary *EBinary) bool {
 	return false
 }
 
+func foldPow(base float64, exponent float64) (float64, bool) {
+	// Unlike Go, JavaScript returns NaN for these cases.
+	if math.IsNaN(exponent) || (math.Abs(base) == 1 && math.IsInf(exponent, 0)) {
+		return math.NaN(), true
+	}
+	if base == 0 || base == 1 || math.IsNaN(base) || math.IsInf(base, 0) || math.IsInf(exponent, 0) || exponent == 0 {
+		return math.Pow(base, exponent), true
+	}
+	if math.Trunc(exponent) != exponent {
+		return math.NaN(), base < 0
+	}
+
+	// Different JS engines can round powers differently. Only fold an integer
+	// power if it's exactly representable. Write the base as an odd integer
+	// times a power of two, then check that the result fits in a double.
+	odd, shift := math.Frexp(math.Abs(base))
+	for odd != math.Trunc(odd) {
+		odd *= 2
+		shift--
+	}
+	if odd != 1 && (exponent < 0 || math.Pow(odd, exponent) >= 1<<53) {
+		return 0, false
+	}
+	result := math.Pow(base, exponent)
+	return result, float64(shift)*exponent >= -1074 && !math.IsInf(result, 0)
+}
+
 // This function intentionally avoids mutating the input AST so it can be
 // called after the AST has been frozen (i.e. after parsing ends).
 func FoldBinaryOperator(loc logger.Loc, e *EBinary) Expr {
@@ -1264,7 +1299,9 @@ func FoldBinaryOperator(loc logger.Loc, e *EBinary) Expr {
 
 	case BinOpPow:
 		if left, right, ok := extractNumericValues(e.Left, e.Right); ok {
-			return Expr{Loc: loc, Data: &ENumber{Value: math.Pow(left, right)}}
+			if result, ok := foldPow(left, right); ok {
+				return Expr{Loc: loc, Data: &ENumber{Value: result}}
+			}
 		}
 
 	case BinOpShl:
@@ -2582,6 +2619,9 @@ func (ctx HelperContext) ExprCanBeRemovedIfUnused(expr Expr) bool {
 		}
 
 	case *EBinary:
+		if IsNumericPower(e) {
+			return true
+		}
 		switch e.Op {
 		// These operators must not have any type conversions that can execute code
 		// such as "toString" or "valueOf". They must also never throw any exceptions.
