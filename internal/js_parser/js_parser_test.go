@@ -3055,6 +3055,25 @@ func TestConstantFolding(t *testing.T) {
 	expectPrinted(t, "x = 2 == true", "x = false;\n")
 }
 
+func TestConstantFoldingExponentiation(t *testing.T) {
+	expectPrintedMangle(t, "let x = 2 ** 10", "let x = 1024;\n")
+	expectPrintedMangle(t, "let x = 2 ** -1", "let x = 0.5;\n")
+	expectPrintedMangle(t, "let x = (-2) ** 3", "let x = -8;\n")
+	expectPrintedMangle(t, "let x = 2.25 ** 3", "let x = 11.390625;\n")
+	expectPrintedMangle(t, "let x = 10 ** 22", "let x = 1e22;\n")
+	expectPrintedMangle(t, "let x = NaN ** 0", "let x = 1;\n")
+	expectPrintedMangle(t, "let x = 2 ** NaN", "let x = NaN;\n")
+
+	expectPrintedMangle(t, "let x = 1 ** NaN", "let x = NaN;\n")
+	expectPrintedMangle(t, "let x = 1 ** Infinity", "let x = NaN;\n")
+	expectPrintedMangle(t, "let x = (-1) ** -Infinity", "let x = NaN;\n")
+
+	expectPrintedMangle(t, "let x = 1.01 ** 3", "let x = 1.01 ** 3;\n")
+	expectPrintedMangle(t, "let x = 2.25 ** -3", "let x = 2.25 ** -3;\n")
+	expectPrintedMangle(t, "let x = 10 ** 23", "let x = 10 ** 23;\n")
+	expectPrintedMangle(t, "let x = 2 ** 0.5", "let x = 2 ** 0.5;\n")
+}
+
 func TestConstantFoldingScopes(t *testing.T) {
 	// Parsing will crash if somehow the scope traversal is misaligned between
 	// the parsing and binding passes. This checks for those cases.

@@ -2,6 +2,8 @@ package js_ast
 
 import (
 	"math"
+	"math/big"
+	"math/bits"
 	"strconv"
 	"strings"
 
@@ -1230,6 +1232,55 @@ func ShouldFoldBinaryOperatorWhenMinifying(binary *EBinary) bool {
 	return false
 }
 
+func foldPow(base float64, exponent float64) (float64, bool) {
+	switch {
+	case math.IsNaN(exponent):
+		return math.NaN(), true
+
+	case exponent == 0:
+		return 1, true
+
+	case math.IsNaN(base):
+		return math.NaN(), true
+
+	case math.IsInf(exponent, 0) && math.Abs(base) == 1:
+		return math.NaN(), true
+
+	case exponent != math.Trunc(exponent) || math.Abs(exponent) > 1024 ||
+		base == 0 || math.IsInf(base, 0) || math.IsInf(exponent, 0):
+		return 0, false
+	}
+
+	n := int(math.Abs(exponent))
+	mantissa, _ := math.Frexp(math.Abs(base))
+	odd := uint64(mantissa * (1 << 53))
+	odd >>= bits.TrailingZeros64(odd)
+	oddBits := bits.Len64(odd)
+	if odd != 1 && n*(oddBits-1) >= 53 {
+		return 0, false
+	}
+
+	prec := uint(64 + n*oddBits)
+	exact := new(big.Float).SetPrec(prec).SetInt64(1)
+	factor := new(big.Float).SetPrec(prec).SetFloat64(base)
+	for i := 0; i < n; i++ {
+		exact.Mul(exact, factor)
+	}
+	if exact.Acc() != big.Exact {
+		return 0, false
+	}
+	if exponent < 0 {
+		exact = new(big.Float).SetPrec(53).Quo(new(big.Float).SetPrec(53).SetInt64(1), exact)
+		if exact.Acc() != big.Exact {
+			return 0, false
+		}
+	}
+	if value, acc := exact.Float64(); acc == big.Exact && !math.IsInf(value, 0) {
+		return value, true
+	}
+	return 0, false
+}
+
 // This function intentionally avoids mutating the input AST so it can be
 // called after the AST has been frozen (i.e. after parsing ends).
 func FoldBinaryOperator(loc logger.Loc, e *EBinary) Expr {
@@ -1264,7 +1315,9 @@ func FoldBinaryOperator(loc logger.Loc, e *EBinary) Expr {
 
 	case BinOpPow:
 		if left, right, ok := extractNumericValues(e.Left, e.Right); ok {
-			return Expr{Loc: loc, Data: &ENumber{Value: math.Pow(left, right)}}
+			if value, ok := foldPow(left, right); ok {
+				return Expr{Loc: loc, Data: &ENumber{Value: value}}
+			}
 		}
 
 	case BinOpShl:

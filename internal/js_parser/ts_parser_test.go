@@ -1741,7 +1741,7 @@ func TestTSEnumConstantFolding(t *testing.T) {
 			pow2 = (-2.25) ** 3,
 			pow3 = (-2.25) ** -3,
 		}
-	`, `var Foo = /* @__PURE__ */ ((Foo) => {
+	`, `var Foo = ((Foo) => {
   Foo[Foo["add"] = 3] = "add";
   Foo[Foo["sub"] = -3] = "sub";
   Foo[Foo["mul"] = 200] = "mul";
@@ -1762,9 +1762,9 @@ func TestTSEnumConstantFolding(t *testing.T) {
   Foo[Foo["fmod2"] = -0.625] = "fmod2";
   Foo[Foo["fmod3"] = -0.625] = "fmod3";
   Foo[Foo["pow0"] = 11.390625] = "pow0";
-  Foo[Foo["pow1"] = 0.0877914951989026] = "pow1";
+  Foo[Foo["pow1"] = 2.25 ** -3] = "pow1";
   Foo[Foo["pow2"] = -11.390625] = "pow2";
-  Foo[Foo["pow3"] = -0.0877914951989026] = "pow3";
+  Foo[Foo["pow3"] = (-2.25) ** -3] = "pow3";
   return Foo;
 })(Foo || {});
 `)
