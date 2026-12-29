@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/evanw/esbuild/internal/test"
@@ -318,6 +319,34 @@ func TestFormatMessages(t *testing.T) {
 
 `,
 	)
+}
+
+func TestLinkedSourceMapPublicPath(t *testing.T) {
+	check := func(publicPath string, expected string) {
+		t.Helper()
+		result := api.Build(api.BuildOptions{
+			Stdin:      &api.StdinOptions{Contents: "let x"},
+			Outdir:     "out",
+			EntryNames: "nested/a b",
+			Sourcemap:  api.SourceMapLinked,
+			PublicPath: publicPath,
+		})
+		for _, file := range result.OutputFiles {
+			if strings.HasSuffix(file.Path, ".js") {
+				test.AssertEqualWithDiff(t, string(file.Contents), "let x;\n//# sourceMappingURL="+expected+"\n")
+				return
+			}
+		}
+		t.Fatalf("Missing JavaScript output: %v", result.Errors)
+	}
+
+	check("", "a%20b.js.map")
+	check("./build/", "a%20b.js.map")
+	check("build", "a%20b.js.map")
+	check("../build", "a%20b.js.map")
+	check("/build", "/build/nested/a%20b.js.map")
+	check("//example.com/build", "//example.com/build/nested/a%20b.js.map")
+	check("https://example.com/build", "https://example.com/build/nested/a%20b.js.map")
 }
 
 func TestEngines(t *testing.T) {
