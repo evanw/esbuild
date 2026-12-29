@@ -648,6 +648,14 @@ func (c *linkerContext) generateChunksInParallel(additionalFiles []graph.OutputF
 		}))
 	}
 
+	// A relative source map URL is resolved against the generated file itself,
+	// so including a relative public path would repeat its directory.
+	absolutePublicPath := strings.HasPrefix(c.options.PublicPath, "/")
+	if c.options.SourceMap == config.SourceMapLinkedWithComment && c.options.PublicPath != "" && !absolutePublicPath {
+		u, err := url.Parse(c.options.PublicPath)
+		absolutePublicPath = err == nil && u.IsAbs()
+	}
+
 	// Generate the final output files by joining file pieces together and
 	// substituting the temporary paths for the final paths. This substitution
 	// can be done in parallel for each chunk.
@@ -722,8 +730,10 @@ func (c *linkerContext) generateChunksInParallel(additionalFiles []graph.OutputF
 				// Potentially write a trailing source map comment
 				switch c.options.SourceMap {
 				case config.SourceMapLinkedWithComment:
-					importPath := c.pathBetweenChunks(finalRelDir, finalRelPathForSourceMap)
-					importPath = strings.TrimPrefix(importPath, "./")
+					importPath := c.fs.Base(finalRelPathForSourceMap)
+					if absolutePublicPath {
+						importPath = joinWithPublicPath(c.options.PublicPath, finalRelPathForSourceMap)
+					}
 					importURL := url.URL{Path: importPath}
 					outputContentsJoiner.EnsureNewlineAtEnd()
 					outputContentsJoiner.AddString(commentPrefix)
