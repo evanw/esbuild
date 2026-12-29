@@ -8152,37 +8152,48 @@ let childProcessTests = {
   },
 
   async testServicePreservesDefaultWD({ testDir, esbuild }) {
-    const dirA = path.join(testDir, 'a')
-    const dirB = path.join(testDir, 'b')
-    const file = path.join(testDir, 'run.js')
-    fs.mkdirSync(dirA)
-    fs.mkdirSync(dirB)
-    await writeFileAsync(path.join(dirA, 'entry.js'), 'export default 42')
-    await writeFileAsync(file, `
-      const assert = require('assert')
-      ;(async () => {
-        process.chdir(${JSON.stringify(dirA)})
-        const esbuild = require(${JSON.stringify(esbuild.ESBUILD_PACKAGE_PATH)})
-        process.chdir(${JSON.stringify(dirB)})
-        const asyncRes = await esbuild.build({ entryPoints: ['entry.js'], bundle: true, format: 'cjs', write: false })
-        assert.ok(asyncRes.outputFiles[0].text.includes('42'))
-        const syncRes = esbuild.buildSync({ entryPoints: ['entry.js'], bundle: true, format: 'cjs', write: false })
-        assert.ok(syncRes.outputFiles[0].text.includes('42'))
-        console.log('success')
-        process.exit(0)
-      })().catch(err => {
-        console.error(err)
-        process.exit(1)
+    // Import esbuild in one directory and run the first build in another. Each API
+    // gets its own process so that one service's lock can't hide the other's.
+    for (const api of ['build', 'buildSync']) {
+      const dirA = path.join(testDir, api, 'a')
+      const dirB = path.join(testDir, api, 'b')
+      const file = path.join(testDir, `${api}.js`)
+      fs.mkdirSync(dirA, { recursive: true })
+      fs.mkdirSync(dirB)
+      await writeFileAsync(path.join(dirA, 'entry.js'), 'export default "from a"')
+      await writeFileAsync(path.join(dirB, 'entry.js'), 'export default "from b"')
+      await writeFileAsync(file, `
+        const assert = require('assert')
+        const fs = require('fs')
+        const dirA = ${JSON.stringify(dirA)}
+        const dirB = ${JSON.stringify(dirB)}
+        ;(async () => {
+          process.chdir(dirA)
+          const esbuild = require(${JSON.stringify(esbuild.ESBUILD_PACKAGE_PATH)})
+          process.chdir(dirB)
+          const res = await esbuild.${api}({ entryPoints: ['entry.js'], bundle: true, format: 'cjs', write: false })
+          assert.ok(res.outputFiles[0].text.includes('from a'))
+
+          // Neither directory may be locked on Windows, even if the service is still running
+          process.chdir(${JSON.stringify(testDir)})
+          fs.renameSync(dirA, dirA + '-renamed')
+          fs.renameSync(dirB, dirB + '-renamed')
+          console.log('success')
+          process.exit(0)
+        })().catch(err => {
+          console.error(err)
+          process.exit(1)
+        })
+      `)
+      await new Promise((resolve, reject) => {
+        child_process.execFile('node', [file], (error, stdout, stderr) => {
+          if (error) reject(error)
+          else if (stdout !== 'success\n') reject(new Error('Unexpected stdout: ' + JSON.stringify(stdout)))
+          else if (stderr !== '') reject(new Error('Unexpected stderr: ' + JSON.stringify(stderr)))
+          else resolve()
+        })
       })
-    `)
-    await new Promise((resolve, reject) => {
-      child_process.execFile('node', [file], (error, stdout, stderr) => {
-        if (error) reject(error)
-        else if (stdout !== 'success\n') reject(new Error('Unexpected stdout: ' + JSON.stringify(stdout)))
-        else if (stderr !== '') reject(new Error('Unexpected stderr: ' + JSON.stringify(stderr)))
-        else resolve()
-      })
-    })
+    }
   },
 }
 
