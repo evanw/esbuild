@@ -1376,6 +1376,7 @@ func ScanBundle(
 	entryPoints []EntryPoint,
 	options config.Options,
 	timer *helpers.Timer,
+	afterOnStart func(),
 ) Bundle {
 	timer.Begin("Scan phase")
 	defer timer.End("Scan phase")
@@ -1492,6 +1493,10 @@ func ScanBundle(
 	// We can check the cancel flag now that all "onStart" callbacks are done
 	if options.CancelFlag.DidCancel() {
 		return Bundle{options: options}
+	}
+
+	if afterOnStart != nil {
+		afterOnStart()
 	}
 
 	s.preprocessInjectedFiles()

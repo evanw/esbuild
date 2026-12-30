@@ -13,7 +13,7 @@ import (
 
 type realFS struct {
 	// Stores the file entries for directories we've listed before
-	entries map[string]entriesOrErr
+	entries map[string]*entriesOrErr
 
 	// This stores data that will end up being returned by "WatchData()"
 	watchData map[string]privateWatchData
@@ -32,6 +32,7 @@ type realFS struct {
 }
 
 type entriesOrErr struct {
+	once           sync.Once
 	canonicalError error
 	originalError  error
 	entries        DirEntries
@@ -111,7 +112,7 @@ func RealFS(options RealFSOptions) (FS, error) {
 	}
 
 	var result FS = &realFS{
-		entries:           make(map[string]entriesOrErr),
+		entries:           make(map[string]*entriesOrErr),
 		fp:                fp,
 		watchData:         watchData,
 		doNotCacheEntries: options.DoNotCache,
@@ -128,21 +129,27 @@ func RealFS(options RealFSOptions) (FS, error) {
 }
 
 func (fs *realFS) ReadDirectory(dir string) (entries DirEntries, canonicalError error, originalError error) {
-	if !fs.doNotCacheEntries {
-		// First, check the cache
-		cached, ok := func() (cached entriesOrErr, ok bool) {
-			fs.entriesMutex.Lock()
-			defer fs.entriesMutex.Unlock()
-			cached, ok = fs.entries[dir]
-			return
-		}()
-		if ok {
-			// Cache hit: stop now
-			return cached.entries, cached.canonicalError, cached.originalError
-		}
+	if fs.doNotCacheEntries {
+		return fs.readDirectory(dir)
 	}
 
-	// Cache miss: read the directory entries
+	// Concurrent calls to "resolve" from plugins can reach the same directory
+	// at once. Only read it once without blocking reads of other directories.
+	fs.entriesMutex.Lock()
+	cached := fs.entries[dir]
+	if cached == nil {
+		cached = &entriesOrErr{}
+		fs.entries[dir] = cached
+	}
+	fs.entriesMutex.Unlock()
+
+	cached.once.Do(func() {
+		cached.entries, cached.canonicalError, cached.originalError = fs.readDirectory(dir)
+	})
+	return cached.entries, cached.canonicalError, cached.originalError
+}
+
+func (fs *realFS) readDirectory(dir string) (entries DirEntries, canonicalError error, originalError error) {
 	names, canonicalError, originalError := fs.readdir(dir)
 	entries = DirEntries{dir: dir, data: make(map[string]*Entry)}
 
@@ -168,30 +175,23 @@ func (fs *realFS) ReadDirectory(dir string) (entries DirEntries, canonicalError 
 	if fs.watchData != nil {
 		defer fs.watchMutex.Unlock()
 		fs.watchMutex.Lock()
-		state := stateDirHasAccessedEntries
-		if canonicalError != nil {
-			state = stateDirUnreadable
-		}
-		entries.accessedEntries = &accessedEntries{wasPresent: make(map[string]bool)}
-		fs.watchData[dir] = privateWatchData{
-			accessedEntries: entries.accessedEntries,
-			state:           state,
+		if canonicalError == nil {
+			entries.accessedEntries = &accessedEntries{wasPresent: make(map[string]bool)}
+			fs.watchData[dir] = privateWatchData{
+				accessedEntries: entries.accessedEntries,
+				state:           stateDirHasAccessedEntries,
+			}
+		} else if _, ok := fs.watchData[dir]; !ok {
+			// Note: Don't overwrite an existing entry (e.g. a watched file when
+			// "ReadDirectory" fails with ENOTDIR).
+			fs.watchData[dir] = privateWatchData{
+				state: stateDirUnreadable,
+			}
 		}
 	}
 
-	// Update the cache unconditionally. Even if the read failed, we don't want to
-	// retry again later. The directory is inaccessible so trying again is wasted.
 	if canonicalError != nil {
 		entries.data = nil
-	}
-	if !fs.doNotCacheEntries {
-		fs.entriesMutex.Lock()
-		defer fs.entriesMutex.Unlock()
-		fs.entries[dir] = entriesOrErr{
-			entries:        entries,
-			canonicalError: canonicalError,
-			originalError:  originalError,
-		}
 	}
 	return entries, canonicalError, originalError
 }
@@ -294,8 +294,15 @@ func (fs *realFS) ModKey(path string) (ModKey, error) {
 			} else {
 				data.state = stateFileHasModKey
 			}
-		} else if data.state == stateFileNeedModKey {
-			data.state = stateFileHasModKey
+		} else if data.state == stateDirUnreadable || data.state == stateFileNeedModKey {
+			// Note: If "ReadDirectory" is called before "ModKey" with this same
+			// path, then "data.state" will be "stateDirUnreadable". In that case
+			// we want to transition to a file state because it's a file.
+			if err == modKeyUnusable {
+				data.state = stateFileUnusableModKey
+			} else if err == nil {
+				data.state = stateFileHasModKey
+			}
 		}
 		data.modKey = key
 		fs.watchData[path] = data
@@ -447,6 +454,10 @@ func (fs *realFS) kind(dir string, base string) (symlink string, kind EntryKind)
 }
 
 func (fs *realFS) WatchData() WatchData {
+	// A plugin's call to "resolve" can outlive the scan.
+	fs.watchMutex.Lock()
+	defer fs.watchMutex.Unlock()
+
 	paths := make(map[string]func() string)
 
 	for path, data := range fs.watchData {

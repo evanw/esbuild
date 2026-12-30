@@ -183,7 +183,7 @@ func (s *suite) __expectBundledImpl(t *testing.T, args bundled, fsKind fs.MockKi
 		caches := cache.MakeCacheSet()
 		mockFS := fs.MockFS(args.files, fsKind, args.absWorkingDir)
 		args.options.OmitRuntimeForTests = true
-		bundle := bundler.ScanBundle(config.BuildCall, log, mockFS, caches, entryPoints, args.options, nil)
+		bundle := bundler.ScanBundle(config.BuildCall, log, mockFS, caches, entryPoints, args.options, nil, nil)
 		msgs := log.Done()
 		assertLog(t, msgs, args.expectedScanLog)
 

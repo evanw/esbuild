@@ -930,7 +930,7 @@ func contextImpl(buildOpts BuildOptions) (*internalContext, []Message) {
 	// validation that we just did above.
 	caches := cache.MakeCacheSet()
 	log := logger.NewDeferLog(logger.DeferLogNoVerboseOrDebug, logOptions.Overrides)
-	onEndCallbacks, onDisposeCallbacks, finalizeBuildOptions := loadPlugins(&buildOpts, realFS, log, caches)
+	onEndCallbacks, onDisposeCallbacks, finalizeBuildOptions, setFSForResolve := loadPlugins(&buildOpts, realFS, log, caches)
 	options, entryPoints := validateBuildOptions(buildOpts, log, realFS)
 	finalizeBuildOptions(&options)
 	if buildOpts.AbsWorkingDir != absWorkingDir {
@@ -959,6 +959,7 @@ func contextImpl(buildOpts BuildOptions) (*internalContext, []Message) {
 		caches:             caches,
 		onEndCallbacks:     onEndCallbacks,
 		onDisposeCallbacks: onDisposeCallbacks,
+		setFSForResolve:    setFSForResolve,
 		logOptions:         logOptions,
 		logWarnings:        msgs,
 		entryPoints:        entryPoints,
@@ -1470,6 +1471,7 @@ type rebuildArgs struct {
 	caches             *cache.CacheSet
 	onEndCallbacks     []onEndCallback
 	onDisposeCallbacks []func()
+	setFSForResolve    func(fs.FS)
 	logOptions         logger.OutputOptions
 	logWarnings        []logger.Msg
 	entryPoints        []bundler.EntryPoint
@@ -1512,8 +1514,15 @@ func rebuildImpl(args rebuildArgs, oldHashes map[string]string) (rebuildState, m
 		timer = &helpers.Timer{}
 	}
 
-	// Scan over the bundle
-	bundle := bundler.ScanBundle(config.BuildCall, log, realFS, args.caches, args.entryPoints, args.options, timer)
+	// Scan over the bundle. Only share this scan's directory cache with plugin
+	// "resolve" calls after "onStart" callbacks finish so files generated during
+	// "onStart" aren't masked by stale cached directory listings.
+	bundle := func() bundler.Bundle {
+		defer args.setFSForResolve(nil)
+		return bundler.ScanBundle(config.BuildCall, log, realFS, args.caches, args.entryPoints, args.options, timer, func() {
+			args.setFSForResolve(realFS)
+		})
+	}()
 	watchData = realFS.WatchData()
 	newHashes := make(map[string]string)
 
@@ -1825,7 +1834,7 @@ func transformImpl(input string, transformOpts TransformOptions) TransformResult
 
 		// Scan over the bundle
 		mockFS := fs.MockFS(make(map[string]string), fs.MockUnix, "/")
-		bundle := bundler.ScanBundle(config.TransformCall, log, mockFS, caches, nil, options, timer)
+		bundle := bundler.ScanBundle(config.TransformCall, log, mockFS, caches, nil, options, timer, nil)
 
 		// Stop now if there were errors
 		if !log.HasErrors() {
@@ -2081,16 +2090,28 @@ func (impl *pluginImpl) validatePathsArray(pathsIn []string, name string) (paths
 	return
 }
 
-func loadPlugins(initialOptions *BuildOptions, fs fs.FS, log logger.Log, caches *cache.CacheSet) (
+func loadPlugins(initialOptions *BuildOptions, setupFS fs.FS, log logger.Log, caches *cache.CacheSet) (
 	onEndCallbacks []onEndCallback,
 	onDisposeCallbacks []func(),
 	finalizeBuildOptions func(*config.Options),
+	setFSForResolve func(fs.FS),
 ) {
 	// Clone the plugin array to guard against mutation during iteration
 	clone := append(make([]Plugin, 0, len(initialOptions.Plugins)), initialOptions.Plugins...)
 
 	var optionsForResolve *config.Options
 	var plugins []config.Plugin
+
+	// Plugin setup runs once per context, but the directory cache is only
+	// valid during a single scan. A plugin can call "resolve" concurrently
+	// or even between builds, so take a snapshot for each call.
+	var mutex sync.Mutex
+	var fsForResolve fs.FS
+	setFSForResolve = func(fs fs.FS) {
+		mutex.Lock()
+		fsForResolve = fs
+		mutex.Unlock()
+	}
 
 	// This is called after the build options have been validated
 	finalizeBuildOptions = func(options *config.Options) {
@@ -2105,7 +2126,7 @@ func loadPlugins(initialOptions *BuildOptions, fs fs.FS, log logger.Log, caches 
 		}
 
 		impl := &pluginImpl{
-			fs:     fs,
+			fs:     setupFS,
 			log:    log,
 			plugin: config.Plugin{Name: item.Name},
 		}
@@ -2120,6 +2141,13 @@ func loadPlugins(initialOptions *BuildOptions, fs fs.FS, log logger.Log, caches 
 
 			if options.Kind == ResolveNone {
 				return ResolveResult{Errors: []Message{{Text: "Must specify \"kind\" when calling \"resolve\""}}}
+			}
+
+			mutex.Lock()
+			fs := fsForResolve
+			mutex.Unlock()
+			if fs == nil {
+				fs = setupFS
 			}
 
 			// Make a new resolver so it has its own log
