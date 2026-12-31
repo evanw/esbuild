@@ -124,6 +124,14 @@ func (p *parser) processDeclarations(rules []css_ast.Rule, composesContext *comp
 		rewrittenRules = append(rewrittenRules, rule)
 		decl, ok := rule.Data.(*css_ast.RDeclaration)
 		if !ok {
+			// Combining longhands across a nested rule can override a declaration
+			// in that rule that should have won the cascade.
+			if p.options.minifySyntax && isNestedRule(rule) {
+				margin.sides = [4]boxSide{}
+				padding.sides = [4]boxSide{}
+				inset.sides = [4]boxSide{}
+				borderRadius.corners = [4]borderRadiusCorner{}
+			}
 			continue
 		}
 

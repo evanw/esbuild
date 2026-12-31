@@ -519,27 +519,23 @@ func (p *parser) parseListOfDeclarations(opts listOfDeclarationsOpts) (list []cs
 			if p.options.minifySyntax {
 				list = p.mangleRules(list, false /* isTopLevel */)
 
-				// Pull out all unnecessarily-nested declarations and stick them at the end
-				if opts.canInlineNoOpNesting {
-					// "a { & { x: y } }" => "a { x: y }"
-					// "a { & { b: c } d: e }" => "a { d: e; b: c }"
-					if foundNesting {
-						var inlineDecls []css_ast.Rule
-						n := 0
-						for _, rule := range list {
-							if rule, ok := rule.Data.(*css_ast.RSelector); ok && len(rule.Selectors) == 1 {
-								if sel := rule.Selectors[0]; len(sel.Selectors) == 1 && sel.Selectors[0].IsSingleAmpersand() {
-									inlineDecls = append(inlineDecls, rule.Rules...)
-									continue
-								}
+				// Inline "&" in place so later declarations still win the cascade.
+				// Avoid this for pseudo-elements, which "&" doesn't match.
+				if opts.canInlineNoOpNesting && foundNesting {
+					start := 0
+					var inlined []css_ast.Rule
+					for i, rule := range list {
+						if r, ok := rule.Data.(*css_ast.RSelector); ok && len(r.Selectors) == 1 {
+							if sel := r.Selectors[0]; len(sel.Selectors) == 1 && sel.Selectors[0].IsSingleAmpersand() {
+								inlined = append(inlined, list[start:i]...)
+								inlined = append(inlined, r.Rules...)
+								start = i + 1
 							}
-							list[n] = rule
-							n++
 						}
-						list = append(list[:n], inlineDecls...)
 					}
-				} else {
-					// "a, b::before { & { x: y } }" => "a, b::before { & { x: y } }"
+					if start > 0 {
+						list = append(inlined, list[start:]...)
+					}
 				}
 			}
 			return
@@ -563,11 +559,7 @@ func (p *parser) parseListOfDeclarations(opts listOfDeclarationsOpts) (list []cs
 					composesContext:      opts.composesContext,
 				})
 
-				// If this rule was a single ":global" or ":local", inline it here. This
-				// is handled differently than a bare "&" with normal CSS nesting because
-				// that would be inlined at the end of the parent rule's body instead,
-				// which is probably unexpected (e.g. it would trip people up when trying
-				// to write rules in a specific order).
+				// Inline a bare ":global" or ":local" even without minification.
 				if sel, ok := rule.Data.(*css_ast.RSelector); ok && len(sel.Selectors) == 1 {
 					if first := sel.Selectors[0]; len(first.Selectors) == 1 {
 						if first := first.Selectors[0]; first.WasEmptyFromLocalOrGlobal && first.IsSingleAmpersand() {

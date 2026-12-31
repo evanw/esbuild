@@ -59,24 +59,12 @@ func (p *parser) lowerNestingInRule(rule css_ast.Rule, results []css_ast.Rule) [
 			parentSelectorsWithPseudo = append(parentSelectorsWithPseudo, css_ast.ComplexSelector{Selectors: substituted})
 		}
 
-		// Emit this selector before its nested children
-		start := len(results)
-		results = append(results, rule)
-
-		// Lower all children and filter out ones that become empty
 		context := lowerNestingContext{
 			parentSelectorsWithPseudo: parentSelectorsWithPseudo,
 			parentSelectorsNoPseudo:   parentSelectorsNoPseudo,
 			loweredRules:              results,
 		}
-		r.Rules = p.lowerNestingInRulesAndReturnRemaining(r.Rules, &context)
-
-		// Omit this selector entirely if it's now empty
-		if len(r.Rules) == 0 {
-			copy(context.loweredRules[start:], context.loweredRules[start+1:])
-			context.loweredRules = context.loweredRules[:len(context.loweredRules)-1]
-		}
-		return context.loweredRules
+		return p.lowerNestedRules(r.Rules, &context, rule.Loc, r.CloseBraceLoc)
 
 	case *css_ast.RKnownAt:
 		var rules []css_ast.Rule
@@ -103,17 +91,40 @@ func (p *parser) lowerNestingInRule(rule css_ast.Rule, results []css_ast.Rule) [
 	return append(results, rule)
 }
 
-// Lower all children and filter out ones that become empty
-func (p *parser) lowerNestingInRulesAndReturnRemaining(rules []css_ast.Rule, context *lowerNestingContext) []css_ast.Rule {
-	n := 0
-	for _, child := range rules {
-		child = p.lowerNestingInRuleWithContext(child, context)
-		if child.Data != nil {
-			rules[n] = child
-			n++
+func isNestedRule(rule css_ast.Rule) bool {
+	switch rule.Data.(type) {
+	case *css_ast.RSelector, *css_ast.RKnownAt, *css_ast.RAtMedia, *css_ast.RAtLayer:
+		return true
+	}
+	return false
+}
+
+// Declarations after a nested rule form a new group at that position in the
+// cascade. They match the original parent, including its pseudo-elements.
+// https://www.w3.org/TR/css-nesting-1/#nested-declarations-rule
+func (p *parser) lowerNestedRules(rules []css_ast.Rule, context *lowerNestingContext, loc logger.Loc, closeBraceLoc logger.Loc) []css_ast.Rule {
+	start := 0
+	flush := func(end int) {
+		if start < end {
+			if start > 0 {
+				loc = rules[start].Loc
+			}
+			context.loweredRules = append(context.loweredRules, css_ast.Rule{Loc: loc, Data: &css_ast.RSelector{
+				Selectors:     context.parentSelectorsWithPseudo,
+				Rules:         rules[start:end:end],
+				CloseBraceLoc: closeBraceLoc,
+			}})
 		}
 	}
-	return rules[:n]
+	for i, child := range rules {
+		if isNestedRule(child) {
+			flush(i)
+			p.lowerNestingInRuleWithContext(child, context)
+			start = i + 1
+		}
+	}
+	flush(len(rules))
+	return context.loweredRules
 }
 
 func compoundSelectorTermCount(sel css_ast.CompoundSelector) int {
@@ -150,7 +161,7 @@ type lowerNestingContext struct {
 	loweredRules              []css_ast.Rule
 }
 
-func (p *parser) lowerNestingInRuleWithContext(rule css_ast.Rule, context *lowerNestingContext) css_ast.Rule {
+func (p *parser) lowerNestingInRuleWithContext(rule css_ast.Rule, context *lowerNestingContext) {
 	switch r := rule.Data.(type) {
 	case *css_ast.RSelector:
 		oldSelectorsLen := len(r.Selectors)
@@ -277,87 +288,41 @@ func (p *parser) lowerNestingInRuleWithContext(rule css_ast.Rule, context *lower
 		// Put limits on the combinatorial explosion to avoid using too much time and/or memory
 		if n := len(r.Selectors); n > oldSelectorsLen && n > 0xFF00 {
 			p.addExpansionError(rule.Loc, n)
-			return css_ast.Rule{}
+			return
 		}
 		if n := complexSelectorTermCount(r.Selectors); n > oldSelectorsComplexity && n > 0xFF00 {
 			p.addExpansionError(rule.Loc, n)
-			return css_ast.Rule{}
+			return
 		}
 
 		// Lower all child rules using our newly substituted selector
 		context.loweredRules = p.lowerNestingInRule(rule, context.loweredRules)
-		return css_ast.Rule{}
 
 	case *css_ast.RKnownAt:
-		childContext := lowerNestingContext{
-			parentSelectorsWithPseudo: context.parentSelectorsWithPseudo,
-			parentSelectorsNoPseudo:   context.parentSelectorsNoPseudo,
-		}
-		r.Rules = p.lowerNestingInRulesAndReturnRemaining(r.Rules, &childContext)
-
-		// "div { @supports (color: red) { color: red } }" "@supports (color: red) { div { color: red } }"
+		r.Rules = p.lowerNestedAtRule(r.Rules, context, rule.Loc, r.CloseBraceLoc)
 		if len(r.Rules) > 0 {
-			childContext.loweredRules = append([]css_ast.Rule{{Loc: rule.Loc, Data: &css_ast.RSelector{
-				Selectors: context.parentSelectorsWithPseudo,
-				Rules:     r.Rules,
-			}}}, childContext.loweredRules...)
-		}
-
-		// "div { @supports (color: red) { &:hover { color: red } } }" "@supports (color: red) { div:hover { color: red } }"
-		if len(childContext.loweredRules) > 0 {
-			r.Rules = childContext.loweredRules
 			context.loweredRules = append(context.loweredRules, rule)
 		}
-
-		return css_ast.Rule{}
 
 	case *css_ast.RAtMedia:
-		childContext := lowerNestingContext{
-			parentSelectorsWithPseudo: context.parentSelectorsWithPseudo,
-			parentSelectorsNoPseudo:   context.parentSelectorsNoPseudo,
-		}
-		r.Rules = p.lowerNestingInRulesAndReturnRemaining(r.Rules, &childContext)
-
-		// "div { @media screen { color: red } }" "@media screen { div { color: red } }"
+		r.Rules = p.lowerNestedAtRule(r.Rules, context, rule.Loc, r.CloseBraceLoc)
 		if len(r.Rules) > 0 {
-			childContext.loweredRules = append([]css_ast.Rule{{Loc: rule.Loc, Data: &css_ast.RSelector{
-				Selectors: context.parentSelectorsWithPseudo,
-				Rules:     r.Rules,
-			}}}, childContext.loweredRules...)
-		}
-
-		// "div { @media screen { &:hover { color: red } } }" "@media screen { div:hover { color: red } }"
-		if len(childContext.loweredRules) > 0 {
-			r.Rules = childContext.loweredRules
 			context.loweredRules = append(context.loweredRules, rule)
 		}
 
-		return css_ast.Rule{}
-
 	case *css_ast.RAtLayer:
-		// Lower all children and filter out ones that become empty
-		childContext := lowerNestingContext{
-			parentSelectorsWithPseudo: context.parentSelectorsWithPseudo,
-			parentSelectorsNoPseudo:   context.parentSelectorsNoPseudo,
-		}
-		r.Rules = p.lowerNestingInRulesAndReturnRemaining(r.Rules, &childContext)
-
-		// "div { @layer foo { color: red } }" "@layer foo { div { color: red } }"
-		if len(r.Rules) > 0 {
-			childContext.loweredRules = append([]css_ast.Rule{{Loc: rule.Loc, Data: &css_ast.RSelector{
-				Selectors: context.parentSelectorsWithPseudo,
-				Rules:     r.Rules,
-			}}}, childContext.loweredRules...)
-		}
-
-		// "div { @layer foo { &:hover { color: red } } }" "@layer foo { div:hover { color: red } }"
-		// "div { @layer foo {} }" => "@layer foo {}" (layers have side effects, so don't remove empty ones)
-		r.Rules = childContext.loweredRules
+		// Even an empty layer affects the cascade order.
+		r.Rules = p.lowerNestedAtRule(r.Rules, context, rule.Loc, r.CloseBraceLoc)
 		context.loweredRules = append(context.loweredRules, rule)
-		return css_ast.Rule{}
 	}
+}
 
-	return rule
+func (p *parser) lowerNestedAtRule(rules []css_ast.Rule, context *lowerNestingContext, loc logger.Loc, closeBraceLoc logger.Loc) []css_ast.Rule {
+	child := lowerNestingContext{
+		parentSelectorsWithPseudo: context.parentSelectorsWithPseudo,
+		parentSelectorsNoPseudo:   context.parentSelectorsNoPseudo,
+	}
+	return p.lowerNestedRules(rules, &child, loc, closeBraceLoc)
 }
 
 type leadingCombinatorStrip uint8
