@@ -187,6 +187,12 @@ const (
 	DInitialLetter
 	DInlineSize
 	DInset
+	DInsetBlock
+	DInsetBlockEnd
+	DInsetBlockStart
+	DInsetInline
+	DInsetInlineEnd
+	DInsetInlineStart
 	DJustifyContent
 	DJustifyItems
 	DJustifySelf
@@ -200,9 +206,11 @@ const (
 	DListStylePosition
 	DListStyleType
 	DMargin
+	DMarginBlock
 	DMarginBlockEnd
 	DMarginBlockStart
 	DMarginBottom
+	DMarginInline
 	DMarginInlineEnd
 	DMarginInlineStart
 	DMarginLeft
@@ -249,9 +257,11 @@ const (
 	DOverscrollBehaviorX
 	DOverscrollBehaviorY
 	DPadding
+	DPaddingBlock
 	DPaddingBlockEnd
 	DPaddingBlockStart
 	DPaddingBottom
+	DPaddingInline
 	DPaddingInlineEnd
 	DPaddingInlineStart
 	DPaddingLeft
@@ -518,6 +528,12 @@ var KnownDeclarations = map[string]D{
 	"initial-letter":              DInitialLetter,
 	"inline-size":                 DInlineSize,
 	"inset":                       DInset,
+	"inset-block":                 DInsetBlock,
+	"inset-block-end":             DInsetBlockEnd,
+	"inset-block-start":           DInsetBlockStart,
+	"inset-inline":                DInsetInline,
+	"inset-inline-end":            DInsetInlineEnd,
+	"inset-inline-start":          DInsetInlineStart,
 	"justify-content":             DJustifyContent,
 	"justify-items":               DJustifyItems,
 	"justify-self":                DJustifySelf,
@@ -531,9 +547,11 @@ var KnownDeclarations = map[string]D{
 	"list-style-position":         DListStylePosition,
 	"list-style-type":             DListStyleType,
 	"margin":                      DMargin,
+	"margin-block":                DMarginBlock,
 	"margin-block-end":            DMarginBlockEnd,
 	"margin-block-start":          DMarginBlockStart,
 	"margin-bottom":               DMarginBottom,
+	"margin-inline":               DMarginInline,
 	"margin-inline-end":           DMarginInlineEnd,
 	"margin-inline-start":         DMarginInlineStart,
 	"margin-left":                 DMarginLeft,
@@ -580,9 +598,11 @@ var KnownDeclarations = map[string]D{
 	"overscroll-behavior-x":       DOverscrollBehaviorX,
 	"overscroll-behavior-y":       DOverscrollBehaviorY,
 	"padding":                     DPadding,
+	"padding-block":               DPaddingBlock,
 	"padding-block-end":           DPaddingBlockEnd,
 	"padding-block-start":         DPaddingBlockStart,
 	"padding-bottom":              DPaddingBottom,
+	"padding-inline":              DPaddingInline,
 	"padding-inline-end":          DPaddingInlineEnd,
 	"padding-inline-start":        DPaddingInlineStart,
 	"padding-left":                DPaddingLeft,

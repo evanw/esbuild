@@ -274,6 +274,9 @@ func (p *parser) processDeclarations(rules []css_ast.Rule, composesContext *comp
 			if p.options.minifySyntax {
 				margin.mangleSide(rewrittenRules, decl, p.options.minifyWhitespace, boxLeft)
 			}
+		case css_ast.DMarginBlock, css_ast.DMarginBlockStart, css_ast.DMarginBlockEnd,
+			css_ast.DMarginInline, css_ast.DMarginInlineStart, css_ast.DMarginInlineEnd:
+			margin.sides = [4]boxSide{}
 
 		// Padding
 		case css_ast.DPadding:
@@ -296,6 +299,9 @@ func (p *parser) processDeclarations(rules []css_ast.Rule, composesContext *comp
 			if p.options.minifySyntax {
 				padding.mangleSide(rewrittenRules, decl, p.options.minifyWhitespace, boxLeft)
 			}
+		case css_ast.DPaddingBlock, css_ast.DPaddingBlockStart, css_ast.DPaddingBlockEnd,
+			css_ast.DPaddingInline, css_ast.DPaddingInlineStart, css_ast.DPaddingInlineEnd:
+			padding.sides = [4]boxSide{}
 
 		// Inset
 		case css_ast.DInset:
@@ -330,6 +336,9 @@ func (p *parser) processDeclarations(rules []css_ast.Rule, composesContext *comp
 			if p.options.minifySyntax {
 				inset.mangleSide(rewrittenRules, decl, p.options.minifyWhitespace, boxLeft)
 			}
+		case css_ast.DInsetBlock, css_ast.DInsetBlockStart, css_ast.DInsetBlockEnd,
+			css_ast.DInsetInline, css_ast.DInsetInlineStart, css_ast.DInsetInlineEnd:
+			inset.sides = [4]boxSide{}
 
 		// Border radius
 		case css_ast.DBorderRadius:
