@@ -2029,6 +2029,19 @@ func TestMarginAndPaddingAndInset(t *testing.T) {
 	expectPrintedLowerMinify(t, "a { inset: 1px 2px; }", "a{top:1px;right:2px;bottom:1px;left:2px}", "")
 	expectPrintedLowerMinify(t, "a { inset: 1px 2px 3px; }", "a{top:1px;right:2px;bottom:3px;left:2px}", "")
 	expectPrintedLowerMinify(t, "a { inset: 1px 2px 3px 4px; }", "a{top:1px;right:2px;bottom:3px;left:4px}", "")
+
+	// Logical properties must prevent merging earlier and later physical declarations across them
+	expectPrintedMangle(t, "a { padding: 1rem; padding-block: 2rem; padding-left: 3rem }", "a {\n  padding: 1rem;\n  padding-block: 2rem;\n  padding-left: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { padding: 1rem; padding-block: 2rem; padding-top: 3rem }", "a {\n  padding: 1rem;\n  padding-block: 2rem;\n  padding-top: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { padding: 1rem; padding-inline: 2rem; padding-top: 3rem }", "a {\n  padding: 1rem;\n  padding-inline: 2rem;\n  padding-top: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { padding: 1rem; padding-block-start: 2rem; padding-left: 3rem }", "a {\n  padding: 1rem;\n  padding-block-start: 2rem;\n  padding-left: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { padding: 1rem; padding-inline-end: 2rem; padding-bottom: 3rem }", "a {\n  padding: 1rem;\n  padding-inline-end: 2rem;\n  padding-bottom: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { margin: 1rem; margin-inline: 2rem; margin-top: 3rem }", "a {\n  margin: 1rem;\n  margin-inline: 2rem;\n  margin-top: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { margin: 1rem; margin-inline-start: 2rem; margin-right: 3rem }", "a {\n  margin: 1rem;\n  margin-inline-start: 2rem;\n  margin-right: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { margin: 1rem; margin-block-end: 2rem; margin-left: 3rem }", "a {\n  margin: 1rem;\n  margin-block-end: 2rem;\n  margin-left: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { inset: 1rem; inset-block: 2rem; left: 3rem }", "a {\n  inset: 1rem;\n  inset-block: 2rem;\n  left: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { inset: 1rem; inset-inline-start: 2rem; top: 3rem }", "a {\n  inset: 1rem;\n  inset-inline-start: 2rem;\n  top: 3rem;\n}\n", "")
+	expectPrintedMangle(t, "a { padding: 1rem; padding-block: 2rem; padding-top: 1px; padding-right: 2px; padding-bottom: 3px; padding-left: 4px }", "a {\n  padding: 1rem;\n  padding-block: 2rem;\n  padding: 1px 2px 3px 4px;\n}\n", "")
 }
 
 func TestBorderRadius(t *testing.T) {
